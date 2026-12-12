@@ -1,9 +1,10 @@
 'use client'
 
 import { useMemo, useState, type ReactNode } from 'react'
+import { grupoSugerido, porGrupo } from '@/lib/gym/calc'
 import type { Ejercicio, Objetivo } from '@/lib/gym/types'
 import { useGym } from './data'
-import { Aviso, Hoja, Pasos } from './ui'
+import { Aviso, Hoja, Pasos, SeparadorGrupo } from './ui'
 
 /**
  * Para no arrancar con el catálogo vacío. No se guardan hasta que el usuario
@@ -37,7 +38,12 @@ export function SelectorEjercicio({ abierta, titulo, onCerrar, onElegir, excluir
 
   const nq = normal(q)
   const propios = useMemo(
-    () => ejercicios.filter(e => !nq || normal(e.nombre).includes(nq)),
+    () => porGrupo(
+      ejercicios
+        .filter(e => !nq || normal(e.nombre).includes(nq) || normal(e.grupo ?? '').includes(nq))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+      e => e.grupo,
+    ),
     [ejercicios, nq],
   )
   const tengo = useMemo(() => new Set(ejercicios.map(e => normal(e.nombre))), [ejercicios])
@@ -78,7 +84,7 @@ export function SelectorEjercicio({ abierta, titulo, onCerrar, onElegir, excluir
       <div className={ocupado ? 'pointer-events-none opacity-50' : ''}>
         {q.trim() && !exacto && (
           <button
-            onClick={() => void crear(q.trim(), null)}
+            onClick={() => void crear(q.trim(), grupoSugerido(q))}
             className="mt-3 flex w-full items-center gap-3 rounded-2xl bg-[var(--gym-azul-tinte)] px-4 py-3.5 text-left text-[var(--gym-azul)]"
           >
             <span className="text-[22px] font-bold leading-none">+</span>
@@ -86,11 +92,11 @@ export function SelectorEjercicio({ abierta, titulo, onCerrar, onElegir, excluir
           </button>
         )}
 
-        {propios.length > 0 && (
-          <>
-            <p className="mt-5 text-[13px] font-semibold text-[var(--gym-tinta-3)]">Tus ejercicios</p>
-            <ul className="mt-1">
-              {propios.map(e => {
+        {propios.map(g => (
+          <div key={g.grupo}>
+            <SeparadorGrupo grupo={g.grupo} cantidad={g.items.length} />
+            <ul>
+              {g.items.map(e => {
                 const ya = excluir.includes(e.id)
                 return (
                   <li key={e.id}>
@@ -105,13 +111,13 @@ export function SelectorEjercicio({ abierta, titulo, onCerrar, onElegir, excluir
                 )
               })}
             </ul>
-          </>
-        )}
+          </div>
+        ))}
 
         {sugeridos.map(g => (
           <div key={g.grupo}>
-            <p className="mt-5 text-[13px] font-semibold text-[var(--gym-tinta-3)]">Sugeridos · {g.grupo}</p>
-            <ul className="mt-1">
+            <SeparadorGrupo grupo={g.grupo} detalle="sugeridos" />
+            <ul>
               {g.nombres.map(n => (
                 <li key={n}>
                   <button

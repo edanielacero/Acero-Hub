@@ -17,6 +17,9 @@ export function Pagina({ children }: { children: ReactNode }) {
 export function Hero({ children, solapa = true }: { children: ReactNode; solapa?: boolean }) {
   return (
     <header className={`gym-hero px-5 pt-[calc(env(safe-area-inset-top)+18px)] ${solapa ? 'pb-14' : 'pb-8'}`}>
+      {/* Fondo fijo de la barra de estado, como en Entrenar (cuyo encabezado ya
+          es fijo): al bajar, el contenido no pasa por detrás de la hora. */}
+      <div aria-hidden className="fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-[var(--gym-azul)]" />
       <div className="relative z-10">{children}</div>
     </header>
   )
@@ -195,5 +198,20 @@ export function Rombo({ size = 10, className = '' }: { size?: number; className?
     <svg className={className} width={size} height={size} viewBox="0 0 10 10" aria-label="Récord" role="img">
       <path d="M5 0L10 5L5 10L0 5Z" fill="var(--gym-rojo)" />
     </svg>
+  )
+}
+
+/**
+ * Separador de grupo muscular en las listas de ejercicios: el nombre en
+ * versalitas sobre una raya, y a la derecha cuántos hay (o "sugeridos").
+ */
+export function SeparadorGrupo({ grupo, cantidad, detalle }: { grupo: string; cantidad?: number; detalle?: string }) {
+  return (
+    <div className="mt-6 flex items-baseline justify-between gap-3 border-b-2 border-[var(--gym-tinta)] pb-1.5 first:mt-4">
+      <h3 className="text-[13px] font-bold uppercase tracking-[0.08em] text-[var(--gym-tinta)]">{grupo}</h3>
+      {(detalle || cantidad !== undefined) && (
+        <span className="text-[12px] font-medium text-[var(--gym-tinta-3)]">{detalle ?? cantidad}</span>
+      )}
+    </div>
   )
 }

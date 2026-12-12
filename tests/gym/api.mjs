@@ -80,6 +80,11 @@ try {
   ok('el mismo nombre en minúsculas devuelve el existente', res.status === 200 && dup?.id === sent.id, `status ${res.status}`)
   const remo = (await api('/api/gym/ejercicios', post({ nombre: 'Remo con barra' })).then(json)).ejercicio
   const curl = (await api('/api/gym/ejercicios', post({ nombre: 'Curl martillo' })).then(json)).ejercicio
+  eq('respeta el grupo que se manda', sent?.grupo, 'Piernas')
+  eq('sin grupo, lo deduce del nombre', remo?.grupo, 'Espalda')
+  eq('curl es brazo', curl?.grupo, 'Brazos')
+  const raro = (await api('/api/gym/ejercicios', post({ nombre: 'Burpees' })).then(json)).ejercicio
+  eq('si no lo reconoce, queda sin grupo', raro?.grupo, null)
   res = await api('/api/gym/ejercicios', post({ nombre: '   ' }))
   ok('rechaza nombre vacío', res.status === 400, `status ${res.status}`)
 

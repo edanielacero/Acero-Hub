@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as EventoPuntero } from 'react'
 import { corta } from '@/lib/gym/fechas'
 import { num } from '@/lib/gym/numero'
 
@@ -54,15 +54,35 @@ function useAncho<T extends HTMLElement>() {
   return [ref, ancho] as const
 }
 
-export function Grafico({ puntos, unidad, etiqueta }: {
+export function Grafico({ puntos, unidad, etiqueta, fecha = corta, columna = 'Mejor serie' }: {
   puntos: PuntoGrafico[]
   unidad: string
   /** Para lectores de pantalla y la tabla. */
   etiqueta: string
+  /** Cómo se escribe la fecha de un punto (p. ej. "sem. del 7 dic"). */
+  fecha?: (f: string) => string
+  /** Título de la columna de `detalle` en la tabla. */
+  columna?: string
 }) {
   const [ref, ancho] = useAncho<HTMLDivElement>()
   const [activo, setActivo] = useState<number | null>(null)
   const [tabla, setTabla] = useState(false)
+
+  // En el teléfono no hay "sacar el mouse": tocar fuera del gráfico cierra el
+  // globo. Si no, quedaba pegado tapando el gráfico hasta salir de la pantalla.
+  useEffect(() => {
+    if (activo === null) return
+    const fuera = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setActivo(null)
+    }
+    document.addEventListener('pointerdown', fuera)
+    return () => document.removeEventListener('pointerdown', fuera)
+  }, [activo, ref])
+
+  // Si cambian los puntos (otra métrica, otro ejercicio), el índice ya no
+  // apunta al mismo día.
+  const [puntosAntes, setPuntosAntes] = useState(puntos)
+  if (puntosAntes !== puntos) { setPuntosAntes(puntos); setActivo(null) }
 
   const geo = useMemo(() => {
     if (!ancho || !puntos.length) return null
@@ -82,12 +102,25 @@ export function Grafico({ puntos, unidad, etiqueta }: {
     return { xy, linea, area, ticks, y, base, w }
   }, [ancho, puntos])
 
-  const elegir = (clientX: number) => {
-    if (!geo || !ref.current) return
+  const cercano = (clientX: number) => {
+    if (!geo || !ref.current) return null
     const px = clientX - ref.current.getBoundingClientRect().left
     let mejor = 0
     geo.xy.forEach(([x], i) => { if (Math.abs(x - px) < Math.abs(geo.xy[mejor][0] - px)) mejor = i })
-    setActivo(mejor)
+    return mejor
+  }
+  const elegir = (clientX: number) => {
+    const i = cercano(clientX)
+    if (i !== null) setActivo(i)
+  }
+  /** Tocar el mismo punto otra vez lo cierra; otro punto, lo cambia. */
+  const cerrado = useRef(false)
+  const tocar = (e: EventoPuntero) => {
+    const i = cercano(e.clientX)
+    if (i === null) return
+    // Recién cerrado, el temblor del dedo no debe volver a abrirlo.
+    cerrado.current = e.pointerType !== 'mouse' && i === activo
+    setActivo(cerrado.current ? null : i)
   }
 
   const iActivo = activo ?? puntos.length - 1
@@ -99,8 +132,9 @@ export function Grafico({ puntos, unidad, etiqueta }: {
         ref={ref}
         className="relative touch-pan-y select-none"
         style={{ height: ALTO }}
-        onPointerDown={e => elegir(e.clientX)}
-        onPointerMove={e => { if (e.pointerType === 'mouse' || e.buttons) elegir(e.clientX) }}
+        onPointerDown={tocar}
+        onPointerMove={e => { if (!cerrado.current && (e.pointerType === 'mouse' || e.buttons)) elegir(e.clientX) }}
+        onPointerUp={() => { cerrado.current = false }}
         onPointerLeave={e => { if (e.pointerType === 'mouse') setActivo(null) }}
         role="img"
         aria-label={`${etiqueta}: ${puntos.length} registros`}
@@ -174,13 +208,13 @@ export function Grafico({ puntos, unidad, etiqueta }: {
           <div
             className="pointer-events-none absolute top-0 z-10 rounded-xl bg-[var(--gym-tinta)] px-3 py-2 text-white shadow-lg"
             style={{
-              left: Math.min(Math.max(geo.xy[iActivo][0] - 60, 0), ancho - 120),
-              width: 120,
+              left: Math.min(Math.max(geo.xy[iActivo][0] - 68, 0), ancho - 136),
+              width: 136,
               transform: 'translateY(-100%)',
             }}
           >
             <div className="text-[12px] font-medium opacity-70">
-              {corta(pActivo.fecha)}{pActivo.record ? ' · récord' : ''}
+              {fecha(pActivo.fecha)}{pActivo.record ? ' · récord' : ''}
             </div>
             <div className="gym-num text-[22px]">
               {num(pActivo.valor, 1)} <span className="text-[13px] font-semibold not-italic opacity-70">{unidad}</span>
@@ -208,13 +242,13 @@ export function Grafico({ puntos, unidad, etiqueta }: {
             <tr className="border-b border-[var(--gym-borde)] text-[12px] text-[var(--gym-tinta-3)]">
               <th className="py-2 font-medium">Fecha</th>
               <th className="py-2 text-right font-medium">{unidad}</th>
-              <th className="py-2 text-right font-medium">Mejor serie</th>
+              <th className="py-2 text-right font-medium">{columna}</th>
             </tr>
           </thead>
           <tbody>
             {[...puntos].reverse().map(p => (
               <tr key={p.fecha} className="border-b border-[var(--gym-gris)]">
-                <td className="py-2">{corta(p.fecha)}{p.record && <span className="ml-2 text-[var(--gym-rojo)]">◆</span>}</td>
+                <td className="py-2">{fecha(p.fecha)}{p.record && <span className="ml-2 text-[var(--gym-rojo)]">◆</span>}</td>
                 <td className="gym-cifra py-2 text-right text-[15px] font-bold">{num(p.valor, 1)}</td>
                 <td className="py-2 text-right text-[var(--gym-tinta-2)]">{p.detalle}</td>
               </tr>

@@ -19,10 +19,14 @@
      redonda.
    ───────────────────────────────────────────────────────────────────────────── */
 
-/* El Hub pinta `html, body` de negro y eso asoma en el rebote de iOS. */
+/* El Hub pinta `html, body` de negro y eso asoma en el rebote de iOS. Va en el
+   azul del hero porque Safari pinta la barra de estado con el fondo de la
+   página cuando arriba no hay nada fijo (Progreso, Ajustes): en gris quedaba
+   una franja separada del azul. El gris claro lo pone #gym-root, que cubre
+   toda la pantalla, así que este azul solo se ve detrás de la barra. */
 html:has(#gym-root),
 body:has(#gym-root) {
-  background-color: #F5F7FB;
+  background-color: #1A3EC8;
   overscroll-behavior-y: none;
 }
 

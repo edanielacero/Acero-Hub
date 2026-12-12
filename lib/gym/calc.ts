@@ -308,3 +308,123 @@ export function semanaDeRacha(hoyF: string, sesiones: Sesion[], rutina: RutinaIt
     return { fecha, dia: d, estado, orden: estado === 'hecho' ? ++n : 0 }
   })
 }
+
+// ── Grupos musculares ────────────────────────────────────────────────────────
+
+/** El orden de los separadores en toda lista de ejercicios. */
+export const GRUPOS = ['Pecho', 'Espalda', 'Hombros', 'Brazos', 'Piernas', 'Core'] as const
+export const SIN_GRUPO = 'Otros'
+
+export const normalizar = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/**
+ * Para un ejercicio nuevo: adivina el grupo por el nombre. El orden importa,
+ * "curl femoral" es pierna aunque diga curl, y "peso muerto rumano" también
+ * aunque el peso muerto libre vaya en espalda.
+ */
+const PISTAS: [string, RegExp][] = [
+  ['Piernas', /femoral|cuadricep|sentadilla|prensa|zancada|estocada|bulgara|gluteo|cadera|abduc|aduc|pantorrilla|gemelo|talon|hip thrust|rumano|pierna|hack/],
+  ['Core', /crunch|abdominal|plancha|core|oblicuo|elevacion de piernas|rueda/],
+  ['Brazos', /curl|bicep|tricep|martillo|frances|trasnuca|antebrazo|muneca/],
+  ['Hombros', /lateral|militar|hombro|pajaro|face pull|deltoide|arnold|press de hombro|posterior/],
+  ['Pecho', /banca|pecho|apertura|cruce|fondo|pec deck|inclinado|declinado|flexion/],
+  ['Espalda', /remo|dominada|jalon|peso muerto|espalda|pull|lumbar|encogimiento|trapecio/],
+]
+
+export function grupoSugerido(nombre: string): string | null {
+  const n = normalizar(nombre)
+  return PISTAS.find(([, re]) => re.test(n))?.[0] ?? null
+}
+
+/**
+ * Parte una lista en tramos por grupo, en el orden de GRUPOS y con "Otros" al
+ * final. Dentro de cada grupo respeta el orden en que llegaron.
+ */
+export function porGrupo<T>(items: T[], grupoDe: (x: T) => string | null | undefined): { grupo: string; items: T[] }[] {
+  const mapa = new Map<string, T[]>()
+  for (const x of items) {
+    const g = grupoDe(x)?.trim() || SIN_GRUPO
+    if (!mapa.has(g)) mapa.set(g, [])
+    mapa.get(g)!.push(x)
+  }
+  const rango = (g: string) => {
+    const i = (GRUPOS as readonly string[]).indexOf(g)
+    return i >= 0 ? i : g === SIN_GRUPO ? GRUPOS.length + 1 : GRUPOS.length
+  }
+  return [...mapa.entries()]
+    .sort(([a], [b]) => rango(a) - rango(b) || a.localeCompare(b, 'es'))
+    .map(([grupo, items]) => ({ grupo, items }))
+}
+
+// ── Progreso general ─────────────────────────────────────────────────────────
+
+export type MetricaGeneral = 'fuerza' | 'volumen' | 'series'
+
+export const METRICAS_GENERALES: { id: MetricaGeneral; nombre: string; unidad: string }[] = [
+  { id: 'fuerza', nombre: 'Fuerza', unidad: '%' },
+  { id: 'volumen', nombre: 'Volumen', unidad: 'kg' },
+  { id: 'series', nombre: 'Series', unidad: 'series' },
+]
+
+export interface PuntoGeneral {
+  /** Lunes de la semana. */
+  fecha: string
+  /**
+   * Cuánto más fuerte que al empezar, en %: el promedio, entre todos los
+   * ejercicios con peso, del 1RM estimado de su última vez contra el de su
+   * primera vez. Así una sentadilla de 100 kg y unas laterales de 8 kg pesan lo
+   * mismo, y entrenar más pierna una semana no infla el número.
+   */
+  fuerza: number
+  /** Kilos levantados esa semana (peso × reps). */
+  volumen: number
+  series: number
+  /** Días entrenados esa semana. */
+  dias: number
+  /** Ejercicios que entran en el promedio de fuerza. */
+  ejercicios: number
+}
+
+/** 1RM estimado (Epley): premia tanto subir el peso como sumar reps. */
+const unoRM = (peso: number, reps: number) => peso * (1 + reps / 30)
+
+/** Una fila por semana con series registradas, de la más vieja a la más nueva. */
+export function progresoGeneral(sesiones: Sesion[]): PuntoGeneral[] {
+  const ordenadas = [...sesiones].filter(entreno).sort((a, b) => a.fecha.localeCompare(b.fecha))
+  const primero = new Map<string, number>()
+  const ultimo = new Map<string, number>()
+  const semanas = new Map<string, PuntoGeneral>()
+
+  for (const s of ordenadas) {
+    const lunes = lunesDe(s.fecha)
+    let p = semanas.get(lunes)
+    if (!p) {
+      p = { fecha: lunes, fuerza: 0, volumen: 0, series: 0, dias: 0, ejercicios: 0 }
+      semanas.set(lunes, p)
+    }
+    p.dias++
+
+    const mejorDelDia = new Map<string, number>()
+    for (const i of s.items) {
+      for (const x of i.series_) {
+        p.series++
+        p.volumen += (x.peso ?? 0) * x.reps
+        if (x.peso && x.peso > 0 && x.reps > 0) {
+          const v = unoRM(x.peso, x.reps)
+          if (v > (mejorDelDia.get(i.ejercicioId) ?? 0)) mejorDelDia.set(i.ejercicioId, v)
+        }
+      }
+    }
+    for (const [id, v] of mejorDelDia) {
+      if (!primero.has(id)) primero.set(id, v)
+      ultimo.set(id, v)
+    }
+
+    // Se recalcula con cada sesión: la última de la semana deja el valor final.
+    let suma = 0
+    for (const [id, v] of ultimo) suma += v / primero.get(id)!
+    p.ejercicios = ultimo.size
+    p.fuerza = ultimo.size ? (suma / ultimo.size - 1) * 100 : 0
+  }
+  return [...semanas.values()]
+}

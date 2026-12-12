@@ -1,5 +1,6 @@
 import { requireUser } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
+import { grupoSugerido } from '@/lib/gym/calc'
 import { EJ_COLS, mapEjercicio } from '@/lib/gym/load'
 import { texto } from '@/lib/gym/validar'
 
@@ -14,8 +15,10 @@ export async function POST(request: Request) {
 
   const body = await request.json().catch(() => null)
   const nombre = texto(body?.nombre, 80)
-  const grupo = body?.grupo ? texto(body.grupo, 40) : null
   if (!nombre) return NextResponse.json({ error: 'Falta el nombre del ejercicio' }, { status: 400 })
+  // Sin grupo, se adivina por el nombre: las listas se separan por grupo y un
+  // ejercicio sin él cae en "Otros".
+  const grupo = (body?.grupo ? texto(body.grupo, 40) : null) || grupoSugerido(nombre)
 
   const { data, error } = await supabase
     .from('gym_ejercicios')
