@@ -35,7 +35,8 @@ export function TabBar() {
     >
       <div className="mx-auto grid max-w-md grid-cols-3">
         {TABS.map(t => {
-          const activa = path === t.href
+          // Ajustes sigue marcada dentro de sus pantallas (/gym/ajustes/rutina).
+          const activa = path === t.href || (t.href !== '/gym' && path.startsWith(`${t.href}/`))
           return (
             <GymLink
               key={t.href}

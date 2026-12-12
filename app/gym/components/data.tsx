@@ -33,7 +33,8 @@ interface Gym {
   resolverItem: (fecha: string, item: ItemDelDia) => Promise<Resultado<string>>
   iniciarSesion: (fecha: string) => Promise<Resultado<Sesion>>
   volverABase: (sesionId: string) => Promise<Resultado<null>>
-  agregarASesion: (fecha: string, ejercicioId: string, obj: Objetivo) => Promise<Resultado<SesionItem>>
+  /** `posicion`: cuántos ejercicios van antes del nuevo (0 = al principio); sin ella, al final. */
+  agregarASesion: (fecha: string, ejercicioId: string, obj: Objetivo, posicion?: number) => Promise<Resultado<SesionItem>>
   cambiarItem: (fecha: string, item: ItemDelDia, cambios: Partial<Objetivo> & { ejercicioId?: string; conAnterior?: boolean }) => Promise<Resultado<SesionItem>>
   quitarItem: (fecha: string, item: ItemDelDia) => Promise<Resultado<null>>
   guardarSerie: (fecha: string, item: ItemDelDia, n: number, reps: number, peso: number | null) => Promise<Resultado<Serie>>
@@ -191,16 +192,23 @@ export function GymProvider({ children }: { children: ReactNode }) {
     return r
   }, [])
 
-  const agregarASesion = useCallback(async (fecha: string, ejercicioId: string, obj: Objetivo) => {
+  const agregarASesion = useCallback(async (fecha: string, ejercicioId: string, obj: Objetivo, posicion?: number) => {
     const s = await iniciarSesion(fecha)
     if (!s.ok) return s
     const r = await mutar(
       `/api/gym/sesiones/${s.valor.id}/ejercicios`,
-      enviar('POST', { ejercicioId, ...obj }),
+      enviar('POST', { ejercicioId, ...obj, ...(posicion === undefined ? {} : { posicion }) }),
       j => j.item as SesionItem,
     )
     if (r.ok) {
-      setSesiones(prev => prev.map(x => (x.id === s.valor.id ? { ...x, items: [...x.items, r.valor] } : x)))
+      setSesiones(prev => prev.map(x => {
+        if (x.id !== s.valor.id) return x
+        if (posicion === undefined || posicion >= x.items.length) return { ...x, items: [...x.items, r.valor] }
+        // Lo mismo que hizo el servidor: el nuevo en su hueco y el resto renumerado.
+        const items = [...x.items]
+        items.splice(posicion, 0, r.valor)
+        return { ...x, items: items.map((it, k) => ({ ...it, orden: k })) }
+      }))
     }
     return r
   }, [iniciarSesion])

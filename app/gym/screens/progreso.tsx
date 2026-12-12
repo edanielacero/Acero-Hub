@@ -2,24 +2,23 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import {
-  METRICAS, METRICAS_GENERALES, metricaNatural, nivelRacha, normalizar, porGrupo, progreso, progresoGeneral,
-  racha, resumenSemana, semanaDeRacha,
-  type DiaDeLaSemana, type Metrica, type MetricaGeneral, type Punto, type PuntoGeneral,
+  METRICAS, SIN_GRUPO, metricaNatural, nivelRacha, normalizar, porGrupo, progreso, racha, resumenSemana, semanaDeRacha,
+  type DiaDeLaSemana, type Metrica, type Punto,
 } from '@/lib/gym/calc'
 import { DIAS, aFecha, corta, hoy } from '@/lib/gym/fechas'
 import { num } from '@/lib/gym/numero'
-import type { Sesion } from '@/lib/gym/types'
+import type { Ejercicio } from '@/lib/gym/types'
 import { useGym } from '../components/data'
 import { Chispa, Grafico } from '../components/grafico'
 import { Llama, Mascota } from '../components/racha'
-import { Cuerpo, Flecha, Hero, Pagina, SeparadorGrupo, Tarjeta, TituloTarjeta } from '../components/ui'
+import { Cuerpo, Flecha, Hero, Hoja, Pagina, SeparadorGrupo, Tarjeta, TituloTarjeta } from '../components/ui'
 import { GymLink } from '../router'
 
 /**
  * Arriba, la racha y Chispa en el azul. Después la semana día por día, con
- * una llama por cada día que tocaba entrenar. Luego el progreso general, y
- * debajo cada ejercicio con su propio gráfico, buscable y separado por grupo
- * muscular. Entrenar en sí vive en la primera pestaña.
+ * una llama por cada día que tocaba entrenar. Y el progreso de un ejercicio a
+ * la vez, elegido con un buscador separado por grupo muscular. Entrenar en sí
+ * vive en la primera pestaña.
  */
 export function ProgresoScreen() {
   const { sesiones, rutina, dias } = useGym()
@@ -58,7 +57,7 @@ export function ProgresoScreen() {
         <p className="mt-3 text-[15px] text-white/85">{mensaje}</p>
 
         {sinRutina ? (
-          <GymLink href="/gym/ajustes" className="gym-btn gym-btn-rojo mt-5">Armar mi rutina <Flecha /></GymLink>
+          <GymLink href="/gym/ajustes/rutina" className="gym-btn gym-btn-rojo mt-5">Armar mi rutina <Flecha /></GymLink>
         ) : fuego.hoy === 'pendiente' ? (
           <GymLink href="/gym" className="gym-btn gym-btn-rojo mt-5">Entrenar ahora <Flecha /></GymLink>
         ) : null}
@@ -86,108 +85,25 @@ export function ProgresoScreen() {
         </Tarjeta>
 
         {/* ── Progreso ── */}
-        <ProgresoGeneral sesiones={sesiones} />
-        <PorEjercicio />
+        <ProgresoEjercicio />
       </Cuerpo>
     </Pagina>
   )
 }
 
-const semanaDe = (f: string) => `sem. del ${corta(f)}`
-
-const conSigno = (v: number, decimales = 1) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${num(Math.abs(v), decimales)}`
-
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
 /**
- * Una línea por semana para todo el entrenamiento junto. Fuerza va indexada
- * (cada ejercicio contra sí mismo) para que ejercicios de escalas distintas
- * entren en el mismo número; volumen y series son la suma de la semana.
+ * Un solo gráfico: el del ejercicio elegido. Se cambia desde un botón con su
+ * nombre, que abre una hoja con buscador y los ejercicios por grupo muscular.
  */
-function ProgresoGeneral({ sesiones }: { sesiones: Sesion[] }) {
-  const puntos = useMemo(() => progresoGeneral(sesiones), [sesiones])
-  const hayFuerza = puntos.some(p => p.ejercicios > 0)
-  const [elegida, setElegida] = useState<MetricaGeneral | null>(null)
-  const metrica = elegida ?? (hayFuerza ? 'fuerza' : 'volumen')
-  const meta = METRICAS_GENERALES.find(m => m.id === metrica)!
-
-  if (!puntos.length) {
-    return (
-      <Tarjeta>
-        <TituloTarjeta>Progreso</TituloTarjeta>
-        <p className="mt-2 text-[15px] text-[var(--gym-tinta-2)]">
-          Registra tu primera serie y aquí vas a ver cómo subes, en general y en cada ejercicio.
-        </p>
-      </Tarjeta>
-    )
-  }
-
-  const ult = puntos[puntos.length - 1]
-  const ant = puntos.length > 1 ? puntos[puntos.length - 2] : null
-  const detalle = (p: PuntoGeneral) =>
-    metrica === 'fuerza' ? plural(p.ejercicios, 'ejercicio', 'ejercicios')
-      : metrica === 'volumen' ? `${p.series} series · ${plural(p.dias, 'día', 'días')}`
-        : plural(p.dias, 'día', 'días')
-
-  return (
-    <Tarjeta className="!px-0 pb-4">
-      <div className="px-5">
-        <TituloTarjeta derecha={<span className="text-[13px] text-[var(--gym-tinta-3)]">por semana</span>}>Progreso general</TituloTarjeta>
-      </div>
-
-      <div className="mx-5 mt-4 grid grid-cols-3 gap-1 rounded-xl bg-[var(--gym-gris)] p-1" role="tablist" aria-label="Métrica general">
-        {METRICAS_GENERALES.map(m => (
-          <BotonMetrica key={m.id} activo={m.id === metrica} onClick={() => setElegida(m.id)}>{m.nombre}</BotonMetrica>
-        ))}
-      </div>
-
-      <div className="mt-5 flex items-end justify-between gap-4 px-5">
-        <p className="gym-num text-[56px] text-[var(--gym-tinta)]">
-          {metrica === 'fuerza' ? conSigno(ult.fuerza) : num(ult[metrica], 0)}
-          <span className="ml-1.5 text-[18px] font-semibold not-italic text-[var(--gym-tinta-3)]">{meta.unidad}</span>
-        </p>
-        <div className="pb-1.5 text-right">
-          {metrica === 'fuerza' ? (
-            <p className="text-[13px] leading-snug text-[var(--gym-tinta-3)]">
-              {puntos.length > 1 ? <>que al empezar,<br />{semanaDe(puntos[0].fecha)}</> : 'tu punto de partida'}
-            </p>
-          ) : ant ? (
-            <>
-              <Delta valor={ult[metrica] - ant[metrica]} unidad={meta.unidad} decimales={0} />
-              <p className="text-[13px] text-[var(--gym-tinta-3)]">vs. la semana anterior</p>
-            </>
-          ) : (
-            <p className="text-[13px] text-[var(--gym-tinta-3)]">primera semana</p>
-          )}
-        </div>
-      </div>
-
-      <div className="mt-5 px-5">
-        <Grafico
-          etiqueta={`${meta.nombre} por semana`}
-          unidad={meta.unidad}
-          fecha={semanaDe}
-          columna={metrica === 'fuerza' ? 'Ejercicios' : 'Detalle'}
-          puntos={puntos.map(p => ({ fecha: p.fecha, valor: p[metrica], detalle: detalle(p) }))}
-        />
-      </div>
-
-      {metrica === 'fuerza' && (
-        <p className="mx-5 mt-3 text-[13px] leading-snug text-[var(--gym-tinta-3)]">
-          Cuánto subió en promedio cada ejercicio con peso desde su primera vez, contando peso y reps juntos.
-        </p>
-      )}
-    </Tarjeta>
-  )
-}
-
-/** Cada ejercicio con su gráfico: buscador, separado por grupo, uno abierto a la vez. */
-function PorEjercicio() {
+function ProgresoEjercicio() {
   const { sesiones, ejercicios } = useGym()
-  const [q, setQ] = useState('')
-  // undefined = todavía no tocó nada; null = cerró el que estaba abierto.
-  const [abierto, setAbierto] = useState<string | null | undefined>(undefined)
+  const [elegido, setElegido] = useState<string | null>(null)
+  const [elegida, setElegida] = useState<Metrica | null>(null)
+  const [hoja, setHoja] = useState(false)
 
+  // Los que tienen series, del último entrenado al más viejo.
   const conDatos = useMemo(() => {
     return ejercicios
       .map(e => ({ ...e, puntos: progreso(e.id, sesiones) }))
@@ -195,27 +111,102 @@ function PorEjercicio() {
       .sort((a, b) => b.puntos[b.puntos.length - 1].fecha.localeCompare(a.puntos[a.puntos.length - 1].fecha))
   }, [ejercicios, sesiones])
 
+  if (!conDatos.length) {
+    return (
+      <Tarjeta>
+        <TituloTarjeta>Progreso</TituloTarjeta>
+        <p className="mt-2 text-[15px] text-[var(--gym-tinta-2)]">
+          Registra tu primera serie y aquí vas a ver cómo sube cada ejercicio.
+        </p>
+      </Tarjeta>
+    )
+  }
+
+  const actual = conDatos.find(x => x.id === elegido) ?? conDatos[0]
+  const metrica = elegida ?? metricaNatural(actual.puntos)
+  const meta = METRICAS.find(m => m.id === metrica)!
+
+  const elegir = (id: string) => {
+    setElegido(id)
+    setElegida(null)
+    setHoja(false)
+  }
+
+  return (
+    <Tarjeta className="!px-0 pb-4">
+      <div className="px-5"><TituloTarjeta>Progreso</TituloTarjeta></div>
+
+      <button
+        onClick={() => setHoja(true)}
+        aria-haspopup="dialog"
+        className="mx-5 mt-3 flex w-[calc(100%-40px)] items-center gap-3 rounded-xl bg-[var(--gym-gris)] px-4 py-3 text-left active:opacity-70"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--gym-tinta-3)]">{actual.grupo ?? SIN_GRUPO}</span>
+          <span className="block truncate text-[17px] font-bold text-[var(--gym-tinta)]">{actual.nombre}</span>
+        </span>
+        <span className="shrink-0 text-[13px] font-semibold text-[var(--gym-azul)]">Cambiar</span>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden className="shrink-0 text-[var(--gym-azul)]">
+          <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+
+      <Titular puntos={actual.puntos} metrica={metrica} unidad={meta.unidad} />
+
+      <div className="mt-5 px-5">
+        <Grafico
+          etiqueta={`${meta.nombre} de ${actual.nombre}`}
+          unidad={meta.unidad}
+          puntos={actual.puntos.map(p => ({
+            fecha: p.fecha,
+            valor: p[metrica],
+            record: metrica === 'peso' && p.record,
+            detalle: `${p.mejor.peso === null ? 'PC' : num(p.mejor.peso)} × ${p.mejor.reps} · ${p.series} series`,
+          }))}
+        />
+      </div>
+
+      <div className="mx-5 mt-4 grid grid-cols-4 gap-1 rounded-xl bg-[var(--gym-gris)] p-1" role="tablist" aria-label="Métrica">
+        {METRICAS.map(m => (
+          <BotonMetrica key={m.id} activo={m.id === metrica} onClick={() => setElegida(m.id)}>{m.nombre}</BotonMetrica>
+        ))}
+      </div>
+
+      <HojaEjercicios
+        abierta={hoja}
+        onCerrar={() => setHoja(false)}
+        ejercicios={conDatos}
+        actual={actual.id}
+        onElegir={elegir}
+      />
+    </Tarjeta>
+  )
+}
+
+/** Elegir qué ejercicio ver: buscador y lista por grupo muscular. */
+function HojaEjercicios({ abierta, onCerrar, ejercicios, actual, onElegir }: {
+  abierta: boolean
+  onCerrar: () => void
+  ejercicios: (Ejercicio & { puntos: Punto[] })[]
+  actual: string
+  onElegir: (id: string) => void
+}) {
+  const [q, setQ] = useState('')
   const nq = normalizar(q.trim())
   const grupos = useMemo(
     () => porGrupo(
-      conDatos.filter(x => !nq || normalizar(x.nombre).includes(nq) || normalizar(x.grupo ?? '').includes(nq)),
+      ejercicios
+        .filter(x => !nq || normalizar(x.nombre).includes(nq) || normalizar(x.grupo ?? '').includes(nq))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
       x => x.grupo,
     ),
-    [conDatos, nq],
+    [ejercicios, nq],
   )
-
-  if (!conDatos.length) return null
-
-  // Sin elegir todavía, abre el último que entrenó.
-  const idAbierto = abierto === undefined ? conDatos[0].id : abierto
+  const cerrar = () => { setQ(''); onCerrar() }
 
   return (
-    <Tarjeta className="pb-3">
-      <TituloTarjeta derecha={<span className="text-[13px] text-[var(--gym-tinta-3)]">{plural(conDatos.length, 'ejercicio', 'ejercicios')}</span>}>
-        Por ejercicio
-      </TituloTarjeta>
-
-      <label className="relative mt-4 block">
+    <Hoja abierta={abierta} onCerrar={cerrar} titulo="Ver progreso de">
+      <label className="relative block">
         <span className="sr-only">Buscar ejercicio</span>
         <svg className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--gym-tinta-3)]" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
           <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
@@ -241,59 +232,25 @@ function PorEjercicio() {
             {g.items.map(x => {
               const m = metricaNatural(x.puntos)
               const d = x.puntos[x.puntos.length - 1][m] - x.puntos[0][m]
-              const aqui = x.id === idAbierto
+              const es = x.id === actual
               return (
-                <li key={x.id} className="border-b border-[var(--gym-gris)] last:border-b-0">
+                <li key={x.id}>
                   <button
-                    onClick={() => setAbierto(aqui ? null : x.id)}
-                    aria-expanded={aqui}
-                    className="grid w-full grid-cols-[1fr_auto_56px_16px] items-center gap-3 py-3.5 text-left active:opacity-60"
+                    onClick={() => { setQ(''); onElegir(x.id) }}
+                    aria-current={es}
+                    className="grid w-full grid-cols-[1fr_auto_56px] items-center gap-3 border-b border-[var(--gym-gris)] py-3.5 text-left active:opacity-60"
                   >
-                    <span className={`truncate text-[15px] font-semibold ${aqui ? 'text-[var(--gym-azul)]' : ''}`}>{x.nombre}</span>
+                    <span className={`truncate text-[16px] font-semibold ${es ? 'text-[var(--gym-azul)]' : ''}`}>{x.nombre}</span>
                     <Delta valor={d} unidad={m === 'peso' ? 'kg' : 'reps'} />
                     <Chispa valores={x.puntos.slice(-10).map(p => p[m])} ancho={56} />
-                    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden className={`text-[var(--gym-tinta-3)] transition-transform ${aqui ? 'rotate-180' : ''}`}>
-                      <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
                   </button>
-                  {aqui && <DetalleEjercicio key={x.id} nombre={x.nombre} puntos={x.puntos} />}
                 </li>
               )
             })}
           </ul>
         </section>
       ))}
-    </Tarjeta>
-  )
-}
-
-/** El gráfico de un ejercicio, con su métrica elegible. */
-function DetalleEjercicio({ nombre, puntos }: { nombre: string; puntos: Punto[] }) {
-  const [elegida, setElegida] = useState<Metrica | null>(null)
-  const metrica = elegida ?? metricaNatural(puntos)
-  const meta = METRICAS.find(m => m.id === metrica)!
-
-  return (
-    <div className="-mx-5 mb-2 border-y border-[var(--gym-gris)] bg-[var(--gym-fondo)] pb-4 pt-1">
-      <Titular puntos={puntos} metrica={metrica} unidad={meta.unidad} />
-      <div className="mt-5 px-5">
-        <Grafico
-          etiqueta={`${meta.nombre} de ${nombre}`}
-          unidad={meta.unidad}
-          puntos={puntos.map(p => ({
-            fecha: p.fecha,
-            valor: p[metrica],
-            record: metrica === 'peso' && p.record,
-            detalle: `${p.mejor.peso === null ? 'PC' : num(p.mejor.peso)} × ${p.mejor.reps} · ${p.series} series`,
-          }))}
-        />
-      </div>
-      <div className="mx-5 mt-4 grid grid-cols-4 gap-1 rounded-xl bg-[var(--gym-gris)] p-1" role="tablist" aria-label="Métrica">
-        {METRICAS.map(m => (
-          <BotonMetrica key={m.id} activo={m.id === metrica} onClick={() => setElegida(m.id)}>{m.nombre}</BotonMetrica>
-        ))}
-      </div>
-    </div>
+    </Hoja>
   )
 }
 

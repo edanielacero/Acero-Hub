@@ -6,7 +6,8 @@ import { DIAS, DIAS_SEMANA, diaSemana, hoy } from '@/lib/gym/fechas'
 import type { DiaSemana, Objetivo } from '@/lib/gym/types'
 import { useGym } from '../components/data'
 import { EditorObjetivo, SelectorEjercicio } from '../components/selector'
-import { Aviso, Check, Cuerpo, Hero, Pagina, Tarjeta } from '../components/ui'
+import { Aviso, Check, Cuerpo, Flecha, Hero, Pagina, Tarjeta } from '../components/ui'
+import { GymLink } from '../router'
 
 type Fila = Objetivo & { uid: string; ejercicioId: string; conAnterior: boolean }
 interface Borrador { nombre: string; descanso: boolean; items: Fila[] }
@@ -120,7 +121,9 @@ export function RutinaScreen() {
   return (
     <Pagina>
       <Hero>
-        <p className="text-[14px] font-medium text-white/70">Ajustes · rutina base</p>
+        <GymLink href="/gym/ajustes" className="-ml-1 inline-flex items-center gap-1.5 py-1 text-[14px] font-medium text-white/80 active:text-white">
+          <Flecha dir="izq" className="h-4 w-4" /> Ajustes
+        </GymLink>
         <h1 className="gym-titulo mt-2 text-[40px]">Tu semana</h1>
         <p className="mt-1.5 max-w-[300px] text-[14px] text-white/75">
           Lo que toca cada día. Los cambios de un solo día se hacen en Entrenar y no tocan esto.

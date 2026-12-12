@@ -144,6 +144,21 @@ try {
   const itemCurl = (await res.json()).item
   ok('agrega curl solo a esta sesión', res.status === 201, `status ${res.status}`)
   eq('va al final', itemCurl?.orden, 2)
+
+  // En otra posición: al principio y en medio. El resto se corre para hacerle lugar.
+  const ordenDelDia = async () => (await api('/api/gym').then(json)).sesiones.find(x => x.id === ses.id).items.map(i => i.ejercicioId)
+  res = await api(`/api/gym/sesiones/${ses.id}/ejercicios`, post({ ejercicioId: raro.id, series: 3, repsMin: 10, posicion: 0 }))
+  const alPrincipio = (await res.json()).item
+  ok('agrega al principio', res.status === 201 && alPrincipio?.orden === 0, `status ${res.status} orden ${alPrincipio?.orden}`)
+  eq('queda primero y los demás se corren', await ordenDelDia(), [raro.id, sent.id, remo.id, curl.id])
+  res = await api(`/api/gym/sesiones/${ses.id}/ejercicios`, post({ ejercicioId: remo.id, series: 2, repsMin: 8, posicion: 2 }))
+  const enMedio = (await res.json()).item
+  eq('agrega en medio (después del segundo)', (await ordenDelDia()).indexOf(remo.id), 2)
+  res = await api(`/api/gym/sesiones/${ses.id}/ejercicios`, post({ ejercicioId: curl.id, series: 3, repsMin: 10, posicion: -1 }))
+  ok('rechaza una posición negativa', res.status === 400, `status ${res.status}`)
+  await api(`/api/gym/sesion-ejercicios/${alPrincipio.id}`, { method: 'DELETE' })
+  await api(`/api/gym/sesion-ejercicios/${enMedio.id}`, { method: 'DELETE' })
+  eq('al sacarlos vuelve el orden de antes', await ordenDelDia(), [sent.id, remo.id, curl.id])
   res = await api(`/api/gym/sesion-ejercicios/${itemRemo.id}`, { method: 'DELETE' })
   ok('quita el remo de esta sesión', res.status === 200, `status ${res.status}`)
   res = await api(`/api/gym/sesion-ejercicios/${itemSent.id}`, { method: 'PATCH', body: JSON.stringify({ series: 5, repsMin: 5, repsMax: null }) })

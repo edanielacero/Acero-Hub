@@ -54,15 +54,11 @@ function useAncho<T extends HTMLElement>() {
   return [ref, ancho] as const
 }
 
-export function Grafico({ puntos, unidad, etiqueta, fecha = corta, columna = 'Mejor serie' }: {
+export function Grafico({ puntos, unidad, etiqueta }: {
   puntos: PuntoGrafico[]
   unidad: string
   /** Para lectores de pantalla y la tabla. */
   etiqueta: string
-  /** Cómo se escribe la fecha de un punto (p. ej. "sem. del 7 dic"). */
-  fecha?: (f: string) => string
-  /** Título de la columna de `detalle` en la tabla. */
-  columna?: string
 }) {
   const [ref, ancho] = useAncho<HTMLDivElement>()
   const [activo, setActivo] = useState<number | null>(null)
@@ -214,7 +210,7 @@ export function Grafico({ puntos, unidad, etiqueta, fecha = corta, columna = 'Me
             }}
           >
             <div className="text-[12px] font-medium opacity-70">
-              {fecha(pActivo.fecha)}{pActivo.record ? ' · récord' : ''}
+              {corta(pActivo.fecha)}{pActivo.record ? ' · récord' : ''}
             </div>
             <div className="gym-num text-[22px]">
               {num(pActivo.valor, 1)} <span className="text-[13px] font-semibold not-italic opacity-70">{unidad}</span>
@@ -242,13 +238,13 @@ export function Grafico({ puntos, unidad, etiqueta, fecha = corta, columna = 'Me
             <tr className="border-b border-[var(--gym-borde)] text-[12px] text-[var(--gym-tinta-3)]">
               <th className="py-2 font-medium">Fecha</th>
               <th className="py-2 text-right font-medium">{unidad}</th>
-              <th className="py-2 text-right font-medium">{columna}</th>
+              <th className="py-2 text-right font-medium">Mejor serie</th>
             </tr>
           </thead>
           <tbody>
             {[...puntos].reverse().map(p => (
               <tr key={p.fecha} className="border-b border-[var(--gym-gris)]">
-                <td className="py-2">{fecha(p.fecha)}{p.record && <span className="ml-2 text-[var(--gym-rojo)]">◆</span>}</td>
+                <td className="py-2">{corta(p.fecha)}{p.record && <span className="ml-2 text-[var(--gym-rojo)]">◆</span>}</td>
                 <td className="gym-cifra py-2 text-right text-[15px] font-bold">{num(p.valor, 1)}</td>
                 <td className="py-2 text-right text-[var(--gym-tinta-2)]">{p.detalle}</td>
               </tr>

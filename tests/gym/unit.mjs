@@ -1,4 +1,4 @@
-import { agrupar, grupoSugerido, nivelRacha, porGrupo, progresoGeneral, nombreGrupo, objetivoTexto, racha, semanaDeRacha, precarga, progreso, resumenSemana, ultimaVez, vistaDelDia } from './.gym/calc.mjs'
+import { agrupar, grupoSugerido, nivelRacha, porGrupo, nombreGrupo, objetivoTexto, racha, semanaDeRacha, precarga, progreso, resumenSemana, ultimaVez, vistaDelDia } from './.gym/calc.mjs'
 import { diaSemana, hace, lunesDe, sumarDias } from './.gym/fechas.mjs'
 import { kg, leerDecimal, limpiarDecimal, num, pesoACampo } from './.gym/numero.mjs'
 import { objetivo, peso, fecha } from './.gym/validar.mjs'
@@ -178,21 +178,5 @@ eq('nombre raro queda sin grupo', grupoSugerido('Burpees'), null)
 const pg = porGrupo([{ n: 'a', g: 'Piernas' }, { n: 'b', g: null }, { n: 'c', g: 'Pecho' }, { n: 'd', g: 'Piernas' }, { n: 'e', g: 'Cardio' }], x => x.g)
 eq('orden fijo, desconocidos después y Otros al final', pg.map(x => x.grupo), ['Pecho', 'Piernas', 'Cardio', 'Otros'])
 eq('dentro del grupo respeta el orden', pg[1].items.map(x => x.n), ['a', 'd'])
-
-section('PROGRESO GENERAL · por semana')
-const gen = progresoGeneral([
-  sesion('2026-12-01', [item('g1', 'sent', [serie(1, 10, 100)]), item('g2', 'lat', [serie(1, 10, 10)])]),
-  sesion('2026-12-03', [item('g3', 'curl', [])]), // abierta sin series: no suma días
-  sesion('2026-12-08', [item('g4', 'sent', [serie(1, 10, 110), serie(2, 8, 110)])]),
-  sesion('2026-12-10', [item('g5', 'lat', [serie(1, 10, 12)]), item('g6', 'dom', [serie(1, 8, null)])]),
-])
-eq('una fila por semana', gen.map(x => x.fecha), ['2026-11-30', '2026-12-07'])
-eq('la primera semana es el punto de partida', gen[0].fuerza, 0)
-eq('días entrenados por semana', gen.map(x => x.dias), [1, 2])
-eq('series por semana', gen.map(x => x.series), [2, 4])
-eq('volumen por semana (PC suma 0)', gen.map(x => x.volumen), [1100, 1100 + 880 + 120])
-eq('fuerza: promedio de +10% y +20%, indexado por ejercicio', Math.round(gen[1].fuerza * 10) / 10, 15)
-eq('el peso corporal no entra en la fuerza', gen[1].ejercicios, 2)
-eq('sin series no hay semanas', progresoGeneral([sesion('2026-12-01', [item('z', 'x', [])])]).length, 0)
 
 process.exit(summary() === 0 ? 0 : 1)

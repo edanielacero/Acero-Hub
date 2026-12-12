@@ -121,6 +121,34 @@ body:has(#gym-root) {
   border-radius: 20px;
   box-shadow: 0 1px 2px rgba(11, 20, 48, 0.04);
 }
+/* El ejercicio en curso. Va acá y no con ring-*: el box-shadow de arriba no
+   tiene capa y le gana a las utilidades de Tailwind. */
+.gym-card-activa {
+  border-color: var(--gym-azul);
+  box-shadow: 0 0 0 1px var(--gym-azul), 0 10px 28px rgba(26, 62, 200, 0.14);
+}
+
+/* Un lugar donde poner un ejercicio nuevo, entre los de la lista. */
+.gym-hueco {
+  display: flex;
+  width: 100%;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1.5px dashed var(--gym-azul);
+  border-radius: 16px;
+  background: var(--gym-azul-tinte);
+  color: var(--gym-azul);
+  font-size: 15px;
+  font-weight: 600;
+  animation: gym-hueco-entra 0.2s ease-out;
+}
+.gym-hueco:active { background: #dfe6fb; }
+.gym-hueco:disabled { opacity: 0.55; }
+@keyframes gym-hueco-entra {
+  from { opacity: 0; transform: scaleY(0.6); }
+}
 
 /* ── Botones ── */
 .gym-btn {
@@ -210,7 +238,8 @@ body:has(#gym-root) {
 .gym-casilla:active { transform: scale(0.92); }
 
 /* Fila confirmada: los números quedan como texto, sin caja. */
-.gym-fila-hecha .gym-campo { background: transparent; color: var(--gym-azul); }
+/* Hecha: los números quedan en tinta, sin caja. El único azul de la fila es la casilla. */
+.gym-fila-hecha .gym-campo { background: transparent; color: var(--gym-tinta); font-weight: 600; }
 .gym-fila-hecha .gym-campo:focus { background: #fff; color: var(--gym-tinta); }
 
 /* ── Hoja inferior ── */
@@ -268,27 +297,7 @@ body:has(#gym-root) {
 @keyframes gym-latido { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 .gym-late { animation: gym-latido 1.6s ease-in-out infinite; }
 
-/* ── Entrenar: una página por ejercicio ── */
-.gym-paginas {
-  scroll-snap-type: y mandatory;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-}
-.gym-paginas::-webkit-scrollbar { display: none; }
-.gym-pagina { scroll-snap-align: start; scroll-snap-stop: always; }
-
-@keyframes gym-empuja { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(5px); } }
-.gym-empuja { animation: gym-empuja 1.4s ease-in-out infinite; }
-
-@keyframes gym-niega {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-6px); }
-  75% { transform: translateX(6px); }
-}
-.gym-niega { animation: gym-niega 280ms ease-in-out; }
-
 @media (prefers-reduced-motion: reduce) {
   .gym-hoja, .gym-velo, .gym-golpe,
-  .gym-flama, .gym-flama-2, .gym-flama-3, .gym-ojos, .gym-chispa, .gym-humo, .gym-late,
-  .gym-empuja, .gym-niega { animation: none; }
+  .gym-flama, .gym-flama-2, .gym-flama-3, .gym-ojos, .gym-chispa, .gym-humo, .gym-late { animation: none; }
 }

@@ -7,7 +7,8 @@
 export const SCREEN_PATHS = [
   '/gym',            // Entrenar: lo primero que se abre
   '/gym/progreso',
-  '/gym/ajustes',
+  '/gym/ajustes',        // menú de ajustes
+  '/gym/ajustes/rutina', // la rutina base de la semana
 ] as const
 
 export type ScreenPath = (typeof SCREEN_PATHS)[number]

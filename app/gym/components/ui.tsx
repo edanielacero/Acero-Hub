@@ -126,20 +126,33 @@ export function Hoja({ abierta, onCerrar, titulo, children }: {
   )
 }
 
-/** Fila de opción dentro de una hoja. */
-export function Opcion({ children, onClick, peligro, detalle }: {
+/**
+ * Fila de opción dentro de una hoja: ícono en su cuadro, la acción, y debajo
+ * qué hace en palabras simples. A la derecha, un dato corto si hace falta.
+ */
+export function Opcion({ children, onClick, peligro, detalle, icono, descripcion }: {
   children: ReactNode
   onClick: () => void
   peligro?: boolean
   detalle?: string
+  icono?: ReactNode
+  descripcion?: string
 }) {
   return (
     <button
       onClick={onClick}
-      className="flex w-full items-center justify-between gap-3 border-b border-[var(--gym-borde)] py-4 text-left last:border-b-0 active:opacity-60"
+      className="flex w-full items-center gap-3.5 border-b border-[var(--gym-gris)] py-3 text-left last:border-b-0 active:opacity-60"
     >
-      <span className={`text-[16px] font-semibold ${peligro ? 'text-[var(--gym-rojo)]' : ''}`}>{children}</span>
-      {detalle && <span className="text-[14px] text-[var(--gym-tinta-3)]">{detalle}</span>}
+      {icono && (
+        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${peligro ? 'bg-[var(--gym-rojo-tinte)] text-[var(--gym-rojo)]' : 'bg-[var(--gym-azul-tinte)] text-[var(--gym-azul)]'}`}>
+          {icono}
+        </span>
+      )}
+      <span className="min-w-0 flex-1">
+        <span className={`block text-[16px] font-semibold ${peligro ? 'text-[var(--gym-rojo)]' : ''}`}>{children}</span>
+        {descripcion && <span className="mt-0.5 block text-[13px] leading-snug text-[var(--gym-tinta-3)]">{descripcion}</span>}
+      </span>
+      {detalle && <span className="shrink-0 text-[14px] font-semibold text-[var(--gym-tinta-2)]">{detalle}</span>}
     </button>
   )
 }

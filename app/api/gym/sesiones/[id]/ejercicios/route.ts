@@ -16,14 +16,38 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const o = objetivo(body)
   if ('error' in o) return NextResponse.json({ error: o.error }, { status: 400 })
 
-  // Va al final. El orden no tiene que ser contiguo, solo creciente.
-  const { data: ultimo } = await supabase
+  // `posicion` = cuántos ejercicios quedan antes del nuevo (0 = al principio).
+  // Sin ella, va al final.
+  const posicion = body?.posicion
+  if (posicion !== undefined && (!Number.isInteger(posicion) || posicion < 0)) {
+    return NextResponse.json({ error: 'Posición inválida' }, { status: 400 })
+  }
+
+  const { data: actuales, error: e1 } = await supabase
     .from('gym_sesion_ejercicios')
-    .select('orden')
+    .select('id, orden')
     .eq('sesion_id', sesionId)
-    .order('orden', { ascending: false })
-    .limit(1)
-    .maybeSingle()
+    .eq('user_id', userId)
+    .order('orden', { ascending: true })
+  if (e1) return NextResponse.json({ error: e1.message }, { status: 400 })
+
+  const lista = actuales ?? []
+  let orden: number
+  if (posicion === undefined || posicion >= lista.length) {
+    // Al final. El orden no tiene que ser contiguo, solo creciente.
+    orden = (lista[lista.length - 1]?.orden ?? -1) + 1
+  } else {
+    // Hacerle lugar: se renumera 0, 1, 2… dejando libre el hueco de `posicion`.
+    // Son los ejercicios de un día (diez, quince): una actualización por fila
+    // alcanza y no hace falta una función en la base.
+    for (const [k, fila] of lista.entries()) {
+      const nuevo = k < posicion ? k : k + 1
+      if (fila.orden === nuevo) continue
+      const { error } = await supabase.from('gym_sesion_ejercicios').update({ orden: nuevo }).eq('id', fila.id).eq('user_id', userId)
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+    }
+    orden = posicion
+  }
 
   const { data, error } = await supabase
     .from('gym_sesion_ejercicios')
@@ -31,7 +55,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       user_id: userId,
       sesion_id: sesionId,
       ejercicio_id: body.ejercicioId,
-      orden: (ultimo?.orden ?? -1) + 1,
+      orden,
       series: o.series,
       reps_min: o.repsMin,
       reps_max: o.repsMax,
