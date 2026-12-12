@@ -1,4 +1,5 @@
 import { ESPALDA, FRENTE, SILUETA } from './cuerpo'
+import { DE_PIERNA, musculosDe } from '@/lib/gym/calc'
 
 /**
  * Íconos de Gym. Trazo de 2 px, puntas redondas, 24×24: el mismo idioma en
@@ -151,24 +152,28 @@ const PIEL = '#E7EBF2'
 const MUSCULO = '#D3D9E5'
 
 /**
- * La figura con el grupo del ejercicio en rojo: dice "qué se trabaja" de un
- * vistazo, sin depender de leer el nombre. Espalda se muestra de espaldas.
+ * La figura con los músculos del ejercicio en rojo: dice "qué se trabaja" de
+ * un vistazo, sin depender de leer el nombre. Los músculos y el lado (frente o
+ * espalda) salen del nombre; el grupo cargado es el respaldo si el nombre no
+ * dice nada.
  *
  * `recorte` acerca la zona que importa (torso o piernas): en tamaño chico la
  * figura entera se vuelve un palito y no se distingue nada.
  */
-export function MapaMuscular({ grupo, alto = 64, recorte = false, className = '' }: {
+export function MapaMuscular({ nombre, grupo, alto = 64, recorte = false, className = '' }: {
+  nombre: string
   grupo: string | null | undefined
   alto?: number
   recorte?: boolean
   className?: string
 }) {
-  const g = grupo ?? null
-  const vista = g === 'Espalda' ? ESPALDA : FRENTE
-  const caja = !recorte ? '0 0 100 200' : g === 'Piernas' ? '27 100 46 100' : '12 2 76 112'
+  const { vista, musculos: rojos } = musculosDe(nombre, grupo)
+  const formas = vista === 'espalda' ? ESPALDA : FRENTE
+  const pierna = rojos.length > 0 && rojos.every(m => DE_PIERNA.includes(m))
+  const caja = !recorte ? '0 0 100 200' : pierna ? '27 100 46 100' : '12 2 76 112'
   const [, , w, h] = caja.split(' ').map(Number)
-  const musculos = vista.map((m, k) => (
-    <path key={k} d={m.d} fill={m.grupo === g ? 'var(--gym-rojo)' : MUSCULO} />
+  const musculos = formas.map((m, k) => (
+    <path key={k} d={m.d} fill={rojos.includes(m.musculo) ? 'var(--gym-rojo)' : MUSCULO} />
   ))
   return (
     <svg className={className} width={(alto * w) / h} height={alto} viewBox={caja} aria-hidden>

@@ -229,13 +229,20 @@ body:has(#gym-root) {
   display: grid;
   place-items: center;
   border-radius: 12px;
-  border: 2px solid var(--gym-borde);
-  background: #fff;
-  color: transparent;
+  /* Sin marcar ya se ve el check, tenue: que se lea como botón y no como caja vacía. */
+  border: 2px solid #CBD6F5;
+  background: var(--gym-azul-tinte);
+  color: #9FB2EA;
   transition: background-color 140ms, border-color 140ms, color 140ms, transform 80ms;
 }
+/* La próxima serie por marcar: la que toca ahora. */
+.gym-casilla-proxima { border-color: var(--gym-azul); color: var(--gym-azul); }
 .gym-casilla[aria-pressed='true'] { background: var(--gym-azul); border-color: var(--gym-azul); color: #fff; }
 .gym-casilla:active { transform: scale(0.92); }
+
+/* Números traídos de la vez anterior, todavía sin tocar ni marcar: en gris,
+   para que se lean como sugerencia y no como algo ya hecho hoy. */
+.gym-campo-sugerido { color: var(--gym-tinta-3); font-weight: 500; }
 
 /* Fila confirmada: los números quedan como texto, sin caja. */
 /* Hecha: los números quedan en tinta, sin caja. El único azul de la fila es la casilla. */

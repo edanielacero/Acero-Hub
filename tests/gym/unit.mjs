@@ -1,4 +1,4 @@
-import { agrupar, grupoSugerido, nivelRacha, porGrupo, nombreGrupo, objetivoTexto, racha, semanaDeRacha, precarga, progreso, resumenSemana, ultimaVez, vistaDelDia } from './.gym/calc.mjs'
+import { agrupar, grupoSugerido, musculosDe, nivelRacha, porGrupo, nombreGrupo, objetivoTexto, racha, semanaDeRacha, precarga, progreso, resumenSemana, ultimaVez, vistaDelDia } from './.gym/calc.mjs'
 import { diaSemana, hace, lunesDe, sumarDias } from './.gym/fechas.mjs'
 import { kg, leerDecimal, limpiarDecimal, num, pesoACampo } from './.gym/numero.mjs'
 import { objetivo, peso, fecha } from './.gym/validar.mjs'
@@ -178,5 +178,25 @@ eq('nombre raro queda sin grupo', grupoSugerido('Burpees'), null)
 const pg = porGrupo([{ n: 'a', g: 'Piernas' }, { n: 'b', g: null }, { n: 'c', g: 'Pecho' }, { n: 'd', g: 'Piernas' }, { n: 'e', g: 'Cardio' }], x => x.g)
 eq('orden fijo, desconocidos después y Otros al final', pg.map(x => x.grupo), ['Pecho', 'Piernas', 'Cardio', 'Otros'])
 eq('dentro del grupo respeta el orden', pg[1].items.map(x => x.n), ['a', 'd'])
+
+section('MÚSCULOS · el dibujo de cada ejercicio')
+const m = n => { const r = musculosDe(n, grupoSugerido(n)); return `${r.vista}:${r.musculos.join('+')}` }
+eq('curl femoral pinta isquios, no bíceps', m('Curl femoral en máquina'), 'espalda:isquios+gluteo')
+eq('tríceps de espaldas', m('Extensión trasnuca de tríceps en polea'), 'espalda:triceps')
+eq('curl de bíceps de frente', m('Curl con barra Z / inclinado con mancuernas'), 'frente:biceps')
+eq('martillo suma antebrazo', m('Curl martillo'), 'frente:biceps+antebrazo')
+eq('face pull es deltoide posterior', m('Face pull / cruces posteriores en polea'), 'espalda:deltoide')
+eq('pájaros es deltoide posterior', m('Pájaros con mancuerna en banco inclinado'), 'espalda:deltoide')
+eq('elevación lateral de frente', m('Elevaciones laterales en polea'), 'frente:deltoide')
+eq('jalón unilateral no es elevación lateral', m('Jalón unilateral en polea'), 'espalda:dorsal')
+eq('remo: dorsal y trapecio', m('Remo horizontal con barra'), 'espalda:dorsal+trapecio')
+eq('rack pulls: trapecio y lumbar', m('Rack pulls (peso muerto parcial)'), 'espalda:trapecio+lumbar')
+eq('abducción es glúteo', m('Abducción de cadera en máquina'), 'espalda:gluteo')
+eq('talones es gemelo', m('Elevación de talones'), 'espalda:gemelo')
+eq('prensa no es press de pecho', m('Sentadilla búlgara / prensa'), 'frente:cuadriceps')
+eq('cruces posteriores no son pecho', m('Cruces en polea de abajo hacia arriba'), 'frente:pecho')
+eq('crunch es abdomen', m('Crunch en polea'), 'frente:abdomen')
+eq('sin pista usa el grupo', m('Burpees'), 'frente:')
+eq('sin pista con grupo cargado', `${musculosDe('Máquina rara', 'Espalda').musculos}`, 'dorsal,trapecio,lumbar')
 
 process.exit(summary() === 0 ? 0 : 1)

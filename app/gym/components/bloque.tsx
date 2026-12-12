@@ -11,7 +11,7 @@ import {
   IcoNombre, IcoPesa, IcoReps, IcoSaltar, IcoSeparar, IcoSeries, IcoUnir, MapaMuscular,
 } from './iconos'
 import { EditorObjetivo, SelectorEjercicio } from './selector'
-import { Aviso, Check, Hoja, Opcion, Rombo } from './ui'
+import { Aviso, Check, Hoja, Opcion, Trofeo } from './ui'
 
 // ── Un bloque del día: un ejercicio suelto, o una biserie / triserie ─────────
 
@@ -110,6 +110,9 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
     if (s) return { peso: pesoACampo(s.peso), reps: String(s.reps) }
     return precarga(k, previos.get(item.key) ?? null, item)
   }
+
+  /** Sin tocar ni guardar: los números son la sugerencia de la vez anterior. */
+  const sugerido = (item: ItemDelDia, k: number) => !borradores[id(item, k)] && !hecha(item, k)
 
   const tipear = (item: ItemDelDia, k: number, campo: keyof Borrador, v: string) =>
     setBorradores(b => ({ ...b, [id(item, k)]: { ...valores(item, k), [campo]: v } }))
@@ -239,7 +242,7 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
       >
         <Estado completo={completo} saltado={saltado} numero={numero} parcial={hechasB > 0} />
         <span className="grid h-12 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-[var(--gym-fondo)]">
-          <MapaMuscular grupo={grupoDe(items[0].ejercicioId)} alto={44} recorte />
+          <MapaMuscular nombre={nombres[0]} grupo={grupoDe(items[0].ejercicioId)} alto={44} recorte />
         </span>
         <span className="min-w-0 flex-1">
           {grupo && <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--gym-azul)]">{nombreGrupo(items.length)}</span>}
@@ -253,6 +256,13 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
 
   // ── Abierto: la tarjeta de trabajo ──
 
+  /** Las filas en el orden en que se ven: en un grupo, ronda por ronda. */
+  const orden: [ItemDelDia, number][] = grupo
+    ? Array.from({ length: rondas }, (_, r) => r + 1).flatMap(k => items.filter(i => k <= filasDe(i)).map(i => [i, k] as [ItemDelDia, number]))
+    : Array.from({ length: filasDe(items[0]) }, (_, r) => [items[0], r + 1] as [ItemDelDia, number])
+  /** La próxima serie por marcar: su casilla se marca más fuerte. */
+  const proxima = (() => { const p = orden.find(([i, k]) => !hecha(i, k)); return p ? id(p[0], p[1]) : null })()
+
   /** Una fila de serie. En un grupo, la primera columna es la letra y la ronda. */
   const fila = (item: ItemDelDia, k: number) => {
     const s = hecha(item, k)
@@ -261,18 +271,24 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
     const kItem = items.indexOf(item)
     const etiqueta = grupo ? `${letra(kItem)}${k}` : `serie ${k}`
     const ant = previos.get(item.key)?.series_.find(x => x.n === k)
+    const sug = sugerido(item, k)
     return (
-      <div key={id(item, k)} className={`grid grid-cols-[30px_54px_1fr_1fr_46px] items-center gap-1.5 py-1 ${s ? 'gym-fila-hecha' : ''}`}>
+      <div key={id(item, k)} className={`grid grid-cols-[30px_62px_1fr_1fr_46px] items-center gap-1.5 py-1 ${s ? 'gym-fila-hecha' : ''}`}>
         <span className="relative text-center text-[15px] font-semibold text-[var(--gym-tinta-3)]">
           {grupo ? `${letra(kItem)}${k}` : k}
-          {record && <Rombo size={9} className="gym-golpe absolute -right-0.5 -top-1.5" />}
+          {record && <Trofeo size={14} className="gym-golpe absolute -right-1.5 -top-2.5" />}
         </span>
-        <span className="truncate text-center text-[13px] tabular-nums text-[var(--gym-tinta-3)]">
-          {ant ? `${kg(ant.peso)}×${ant.reps}` : '—'}
+        <span className="text-center leading-tight tabular-nums">
+          {ant ? (
+            <>
+              <span className="block truncate text-[14px] text-[var(--gym-tinta-2)]">{kg(ant.peso)}{ant.peso === null ? '' : ' kg'}</span>
+              <span className="block truncate text-[11px] text-[var(--gym-tinta-3)]">{ant.reps} reps</span>
+            </>
+          ) : <span className="text-[13px] text-[var(--gym-tinta-3)]">—</span>}
         </span>
         <input
           aria-label={`Kilos ${etiqueta}`}
-          className="gym-campo"
+          className={`gym-campo ${sug ? 'gym-campo-sugerido' : ''}`}
           inputMode="decimal"
           placeholder={s ? 'PC' : 'kg'}
           value={v.peso}
@@ -282,7 +298,7 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
         />
         <input
           aria-label={`Reps ${etiqueta}`}
-          className="gym-campo"
+          className={`gym-campo ${sug ? 'gym-campo-sugerido' : ''}`}
           inputMode="numeric"
           value={v.reps}
           onChange={e => tipear(item, k, 'reps', limpiarEntero(e.target.value))}
@@ -292,7 +308,7 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
         <button
           aria-label={s ? `Desmarcar ${etiqueta}` : `Marcar ${etiqueta} como hecha`}
           aria-pressed={Boolean(s)}
-          className={`gym-casilla ${ocupadas.has(id(item, k)) ? 'opacity-50' : ''}`}
+          className={`gym-casilla ${!s && id(item, k) === proxima ? 'gym-casilla-proxima' : ''} ${ocupadas.has(id(item, k)) ? 'opacity-50' : ''}`}
           onClick={() => void alternar(item, k)}
         >
           <Check />
@@ -308,7 +324,7 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
     return (
       <div key={item.key} className={`flex items-center gap-3.5 ${grupo && k > 0 ? 'mt-3 border-t border-[var(--gym-gris)] pt-3' : ''}`}>
         <span className="relative grid h-[78px] w-[52px] shrink-0 place-items-center rounded-2xl bg-[var(--gym-fondo)]">
-          <MapaMuscular grupo={musculo} alto={68} />
+          <MapaMuscular nombre={nombre} grupo={musculo} alto={68} />
           {grupo && (
             <span className="absolute -left-1.5 -top-1.5 grid h-6 w-6 place-items-center rounded-lg bg-[var(--gym-azul)] text-[12px] font-bold text-white">{letra(k)}</span>
           )}
@@ -354,12 +370,12 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
 
       {/* La tabla */}
       <div className="mt-4 px-4">
-        <div className="grid grid-cols-[30px_54px_1fr_1fr_46px] items-end gap-1.5 pb-1 text-[12px] text-[var(--gym-tinta-3)]">
+        <div className="grid grid-cols-[30px_62px_1fr_1fr_46px] items-end gap-1.5 pb-1 text-[12px] text-[var(--gym-tinta-3)]">
           <span className="text-center">{grupo ? '' : 'Serie'}</span>
-          <span className="text-center">Anterior</span>
+          <span className="text-center">Última vez</span>
           <span className="flex items-center justify-center gap-1"><IcoPesa size={13} /> kg</span>
           <span className="flex items-center justify-center gap-1"><IcoReps size={13} /> Reps</span>
-          <span />
+          <span className="text-center">Hecha</span>
         </div>
 
         {grupo

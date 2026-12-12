@@ -336,6 +336,68 @@ export function grupoSugerido(nombre: string): string | null {
   return PISTAS.find(([, re]) => re.test(n))?.[0] ?? null
 }
 
+// ── Músculos de cada ejercicio (el dibujo) ───────────────────────────────────
+
+export type Musculo =
+  | 'pecho' | 'deltoide' | 'biceps' | 'triceps' | 'antebrazo' | 'abdomen' | 'oblicuo'
+  | 'trapecio' | 'dorsal' | 'lumbar' | 'gluteo' | 'cuadriceps' | 'isquios' | 'gemelo'
+
+export type Vista = 'frente' | 'espalda'
+
+export interface Musculos { vista: Vista; musculos: Musculo[] }
+
+/**
+ * Qué músculos pintar para un ejercicio, por su nombre. El grupo no alcanza:
+ * "Brazos" no distingue un curl de un tríceps, ni "Piernas" un femoral de una
+ * sentadilla. El orden importa igual que en PISTAS: "curl femoral" es isquio
+ * antes que bíceps, "face pull" es hombro posterior antes que espalda, y
+ * "jalón unilateral" no es una elevación lateral.
+ *
+ * La vista es la que deja ver el músculo principal: tríceps, isquios, glúteo,
+ * gemelo, deltoide posterior y toda la espalda van de espaldas.
+ */
+const MUSCULOS: [RegExp, Vista, Musculo[]][] = [
+  [/tricep|frances|trasnuca|press cerrado/, 'espalda', ['triceps']],
+  [/femoral|isquio|rumano|piernas rigidas/, 'espalda', ['isquios', 'gluteo']],
+  [/abduc|gluteo|hip thrust|puente|patada/, 'espalda', ['gluteo']],
+  [/pantorrilla|gemelo|talon|soleo/, 'espalda', ['gemelo']],
+  [/cuadricep|sentadilla|prensa|zancada|estocada|bulgara|hack|aduc/, 'frente', ['cuadriceps']],
+  [/martillo/, 'frente', ['biceps', 'antebrazo']],
+  [/curl|bicep/, 'frente', ['biceps']],
+  [/antebrazo|muneca/, 'frente', ['antebrazo']],
+  [/face pull|posterior|pajaro|invertid/, 'espalda', ['deltoide']],
+  [/elevaci\w* (lateral|frontal)|militar|hombro|arnold|deltoide/, 'frente', ['deltoide']],
+  [/rack pull|peso muerto parcial/, 'espalda', ['trapecio', 'lumbar']],
+  [/encogimiento|trapecio/, 'espalda', ['trapecio']],
+  [/peso muerto/, 'espalda', ['lumbar', 'isquios', 'gluteo', 'trapecio']],
+  [/lumbar|hiperextension|buenos dias/, 'espalda', ['lumbar']],
+  [/remo/, 'espalda', ['dorsal', 'trapecio']],
+  [/dominada|jalon|pullover|pull ?down|pull ?up/, 'espalda', ['dorsal']],
+  [/oblicuo|russian|lenador/, 'frente', ['oblicuo', 'abdomen']],
+  [/crunch|abdom|plancha|elevacion de piernas|rueda|core/, 'frente', ['abdomen']],
+  [/press|banca|pecho|apertura|cruce|fondo|flexion|pec deck|inclinado|declinado/, 'frente', ['pecho']],
+]
+
+/** Si el nombre no dice nada, lo que sugiere el grupo cargado. */
+const POR_GRUPO: Record<string, Musculos> = {
+  Pecho: { vista: 'frente', musculos: ['pecho'] },
+  Espalda: { vista: 'espalda', musculos: ['dorsal', 'trapecio', 'lumbar'] },
+  Hombros: { vista: 'frente', musculos: ['deltoide'] },
+  Brazos: { vista: 'frente', musculos: ['biceps', 'antebrazo'] },
+  Piernas: { vista: 'frente', musculos: ['cuadriceps', 'gemelo'] },
+  Core: { vista: 'frente', musculos: ['abdomen', 'oblicuo'] },
+}
+
+export function musculosDe(nombre: string, grupo: string | null | undefined): Musculos {
+  const n = normalizar(nombre)
+  const regla = MUSCULOS.find(([re]) => re.test(n))
+  if (regla) return { vista: regla[1], musculos: regla[2] }
+  return POR_GRUPO[grupo ?? ''] ?? { vista: 'frente', musculos: [] }
+}
+
+/** Los músculos de la pierna: con solo estos, el dibujo chico se acerca a las piernas. */
+export const DE_PIERNA: readonly Musculo[] = ['gluteo', 'cuadriceps', 'isquios', 'gemelo']
+
 /**
  * Parte una lista en tramos por grupo, en el orden de GRUPOS y con "Otros" al
  * final. Dentro de cada grupo respeta el orden en que llegaron.

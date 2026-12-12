@@ -205,11 +205,11 @@ export function Flecha({ dir = 'der', className = '' }: { dir?: 'der' | 'izq'; c
   )
 }
 
-/** Rombo de récord. Rojo y con forma propia: no depende solo del color. */
-export function Rombo({ size = 10, className = '' }: { size?: number; className?: string }) {
+/** Trofeo de récord: forma propia, no depende solo del color. */
+export function Trofeo({ size = 14, className = '' }: { size?: number; className?: string }) {
   return (
-    <svg className={className} width={size} height={size} viewBox="0 0 10 10" aria-label="Récord" role="img">
-      <path d="M5 0L10 5L5 10L0 5Z" fill="var(--gym-rojo)" />
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" aria-label="Récord" role="img">
+      <path d="M7 3h10v2h3v2.5a4.5 4.5 0 0 1-4.1 4.48A5 5 0 0 1 13 14.9V18h3v3H8v-3h3v-3.1a5 5 0 0 1-2.9-2.92A4.5 4.5 0 0 1 4 7.5V5h3V3Zm0 4H6v.5a2.5 2.5 0 0 0 1.2 2.13A5 5 0 0 1 7 8V7Zm10 0v1c0 .57-.07 1.12-.2 1.63A2.5 2.5 0 0 0 18 7.5V7h-1Z" fill="#E8A317" />
     </svg>
   )
 }
