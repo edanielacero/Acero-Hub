@@ -142,7 +142,6 @@ pesada — no estaba comprando casi nada.
 |---|---|---|
 | Finanzas | 7 (`○` estáticas) | `● /finanzas/[[...slug]]` |
 | Trading Journal | 7, **5 de ellas `ƒ`** | `● /trading-journal/[[...slug]]` |
-| Expandlogy | 6, **1 de ellas `ƒ`** | `● /expandlogy/[[...slug]]` |
 | Gas | — (creada ya con esta forma) | `● /gas/[[...slug]]` |
 | Gym | — (creada ya con esta forma) | `● /gym/[[...slug]]` |
 
