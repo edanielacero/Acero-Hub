@@ -50,6 +50,29 @@ export default function Home() {
       })
     }
 
+    /*
+      Las mini-apps permitidas viajan firmadas dentro del token, así que un
+      acceso recién concedido no se ve hasta que el token se renueva: antes
+      eso era esperar hasta una hora, o cerrar sesión y volver a entrar.
+
+      `renovar` pide un token nuevo a propósito. GoTrue vuelve a correr el
+      custom access token hook, que recalcula `app_metadata.projects` contra
+      `project_access` — verificado de punta a punta: con el token ya emitido
+      y el permiso dado después, el refresh trae el slug nuevo.
+
+      Siempre va DESPUÉS del primer pintado y fuera del camino crítico: la
+      portada se dibuja con lo que ya decía la cookie y la tarjeta nueva
+      aparece sola cuando llega la respuesta.
+    */
+    const renovar = async () => {
+      const { error } = await supabase.auth.refreshSession()
+      if (!vivo || error) return
+      const { data: fresco } = await supabase.auth.getClaims()
+      if (vivo) aplicar(fresco?.claims as Claims | undefined)
+    }
+
+    let canal: ReturnType<typeof supabase.channel> | null = null
+
     void (async () => {
       const { data } = await supabase.auth.getClaims()
       if (!vivo) return
@@ -57,30 +80,43 @@ export default function Home() {
       aplicar(data?.claims as Claims | undefined)
       setReady(true)
       if (!data?.claims) return
+      await renovar()
+      if (!vivo) return
 
       /*
-        Las mini-apps permitidas viajan firmadas dentro del token, así que un
-        acceso recién concedido no se ve hasta que el token se renueva: antes
-        eso era esperar hasta una hora, o cerrar sesión y volver a entrar.
-
-        Acá se pide un token nuevo a propósito. GoTrue vuelve a correr el
-        custom access token hook, que recalcula `app_metadata.projects` contra
-        `project_access` — verificado de punta a punta: con el token ya emitido
-        y el permiso dado después, el refresh trae el slug nuevo.
-
-        Va DESPUÉS del primer pintado y fuera del camino crítico: la portada se
-        dibuja con lo que ya decía la cookie y la tarjeta nueva aparece sola
-        cuando llega la respuesta. Recargar la página alcanza.
+        En vivo: cuando el admin da o quita una mini-app, la tarjeta aparece o
+        se va sin recargar. INSERT llega filtrado al propio usuario (y RLS lo
+        respalda); DELETE no admite filtro y le llega a todos, solo con el id
+        de la fila — es raro (lo hace el admin a mano) y renovar de más no
+        cuesta nada visible.
       */
-      const { error } = await supabase.auth.refreshSession()
-      if (!vivo || error) return
-
-      const { data: fresco } = await supabase.auth.getClaims()
-      if (!vivo) return
-      aplicar(fresco?.claims as Claims | undefined)
+      canal = supabase
+        .channel(`accesos:${data.claims.sub}`)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'project_access', filter: `user_id=eq.${data.claims.sub}` }, () => void renovar())
+        .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'project_access' }, () => void renovar())
+        .subscribe()
     })()
 
-    return () => { vivo = false }
+    /*
+      Y al volver a la app. Instalada en el teléfono, la portada no se vuelve a
+      montar al traerla del fondo, y el socket de arriba pudo haberse cortado
+      mientras tanto: sin esto el acceso nuevo esperaba a un recargar a mano.
+    */
+    let ultima = Date.now()
+    const alVolver = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - ultima < 15_000) return
+      ultima = Date.now()
+      void renovar()
+    }
+    document.addEventListener('visibilitychange', alVolver)
+    window.addEventListener('pageshow', alVolver)
+
+    return () => {
+      vivo = false
+      document.removeEventListener('visibilitychange', alVolver)
+      window.removeEventListener('pageshow', alVolver)
+      if (canal) void supabase.removeChannel(canal)
+    }
   }, [])
 
   // Solo se muestran las mini-apps que además tienen su tarjeta definida en el
