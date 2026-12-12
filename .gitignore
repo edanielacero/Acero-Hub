@@ -16,3 +16,4 @@ tests/ads-analizador/.ads/
 
 # Volcados de la base (datos reales, nunca al repo).
 backups/
+tests/gym/.gym/

@@ -1,0 +1,290 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   Gym · tema propio.
+
+   Todo cuelga de #gym-root: no toca app/globals.css ni el tema del Hub
+   (ver documentos/arquitectura/mini-apps.md).
+
+   Dirección deportiva moderna (elegida por el usuario el 12/12/2026, después
+   de descartar una primera versión tipo planilla impresa por la tipografía
+   condensada en mayúsculas y por recargada):
+
+   · Un bloque de azul intenso arriba de cada pantalla, con texto blanco y un
+     corte diagonal más claro: la energía viene de ahí, no de efectos.
+   · Abajo, tarjetas blancas con esquinas suaves sobre un blanco frío.
+   · El rojo es SOLO la acción principal y los récords. Si una pantalla tiene
+     dos cosas rojas, una sobra.
+   · Una sola familia, Archivo. Texto en minúscula normal; las cifras grandes
+     en itálica gruesa y algo ensanchada, como el número de una camiseta.
+   · Sin neones, sin cápsulas: los botones tienen radio, pero nunca de punta
+     redonda.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+/* El Hub pinta `html, body` de negro y eso asoma en el rebote de iOS. */
+html:has(#gym-root),
+body:has(#gym-root) {
+  background-color: #F5F7FB;
+  overscroll-behavior-y: none;
+}
+
+#gym-root {
+  /* ── Superficies ── */
+  --gym-fondo:  #F5F7FB;
+  --gym-blanco: #FFFFFF;
+  --gym-gris:   #EEF1F6;   /* campos, pistas */
+  --gym-borde:  #E3E7EF;
+
+  /* ── Tinta ── */
+  --gym-tinta:   #0B1430;
+  --gym-tinta-2: #4B5675;
+  --gym-tinta-3: #8E97AE;
+
+  /* ── Azul ── */
+  --gym-azul:       #1A3EC8;
+  --gym-azul-claro: #2A50DC;   /* el corte diagonal del encabezado */
+  --gym-azul-hondo: #142F9C;
+  --gym-azul-tinte: #EBF0FD;
+
+  /* ── Rojo ── */
+  --gym-rojo:       #E0302B;
+  --gym-rojo-hondo: #BF221E;
+  --gym-rojo-tinte: #FDECEB;
+
+  /* ── Fuego (solo la racha: ver components/racha.tsx) ── */
+  --gym-fuego-1: #E0302B;   /* el rojo de la marca, por fuera */
+  --gym-fuego-2: #FF7A1A;
+  --gym-fuego-3: #FFC531;   /* el corazón */
+  --gym-brasa:   #CBD2E0;   /* apagada */
+  --gym-humo:    #AEB7CB;
+  --gym-sombra:  rgba(11, 20, 48, 0.12);
+  --gym-borde-fuerte: #CBD2E0;
+
+  background-color: var(--gym-fondo);
+  color: var(--gym-tinta);
+  font-family: var(--font-gym), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#gym-root ::selection { background: var(--gym-azul); color: #fff; }
+
+/* ── Tipografía ─────────────────────────────────────────────────────────── */
+
+/* El número de camiseta: itálica gruesa y ensanchada. `tabular-nums` para que
+   las cifras no bailen mientras se tipea. */
+.gym-num {
+  font-style: italic;
+  font-weight: 800;
+  font-stretch: 115%;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.95;
+}
+.gym-titulo {
+  font-weight: 750;
+  font-stretch: 108%;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+}
+.gym-cifra { font-variant-numeric: tabular-nums; }
+
+/* ── El encabezado azul ───────────────────────────────────────────────────
+   Corte diagonal más claro a la derecha y una barra roja corta como acento. */
+.gym-hero {
+  position: relative;
+  overflow: hidden;
+  color: #fff;
+  background:
+    linear-gradient(112deg, transparent 0 58%, var(--gym-azul-claro) 58% 76%, transparent 76%),
+    var(--gym-azul);
+}
+.gym-hero::after {
+  content: '';
+  position: absolute;
+  /* Arriba a la derecha, pegada al borde: abajo la tapaban las tarjetas y en
+     Hoy chocaba con la barra de avance. */
+  right: 28px;
+  top: 0;
+  width: 84px;
+  height: 6px;
+  background: var(--gym-rojo);
+  transform: skewX(-22deg);
+}
+
+/* ── Tarjeta ── */
+.gym-card {
+  background: var(--gym-blanco);
+  border: 1px solid var(--gym-borde);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(11, 20, 48, 0.04);
+}
+
+/* ── Botones ── */
+.gym-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 20px;
+  border-radius: 14px;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  transition: background-color 120ms, transform 80ms;
+  user-select: none;
+}
+.gym-btn:active { transform: scale(0.98); }
+.gym-btn:disabled { opacity: 0.45; pointer-events: none; }
+.gym-btn-rojo { background: var(--gym-rojo); color: #fff; }
+.gym-btn-rojo:active { background: var(--gym-rojo-hondo); }
+.gym-btn-azul { background: var(--gym-azul); color: #fff; }
+.gym-btn-azul:active { background: var(--gym-azul-hondo); }
+.gym-btn-suave { background: var(--gym-azul-tinte); color: var(--gym-azul); }
+.gym-btn-blanco { background: #fff; color: var(--gym-azul); }
+
+.gym-enlace {
+  font-weight: 650;
+  font-size: 14px;
+  color: var(--gym-azul);
+}
+
+/* ── Pestañas de texto: subrayado azul, nunca fondo relleno ── */
+.gym-tab {
+  position: relative;
+  padding: 10px 0 12px;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--gym-tinta-3);
+  white-space: nowrap;
+  transition: color 120ms;
+}
+.gym-tab[aria-selected='true'] { color: var(--gym-tinta); }
+.gym-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--gym-azul);
+}
+
+/* ── Campos ── */
+.gym-campo {
+  width: 100%;
+  height: 46px;
+  padding: 0 8px;
+  background: var(--gym-gris);
+  border: 2px solid transparent;
+  border-radius: 12px;
+  color: var(--gym-tinta);
+  font-weight: 700;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: border-color 120ms, background-color 120ms;
+}
+.gym-campo:focus { background: #fff; border-color: var(--gym-azul); }
+.gym-campo::placeholder { color: var(--gym-tinta-3); font-weight: 500; }
+.gym-campo-texto { text-align: left; padding: 0 14px; font-weight: 500; font-size: 16px; }
+
+/* ── Casilla de una serie ── */
+.gym-casilla {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 2px solid var(--gym-borde);
+  background: #fff;
+  color: transparent;
+  transition: background-color 140ms, border-color 140ms, color 140ms, transform 80ms;
+}
+.gym-casilla[aria-pressed='true'] { background: var(--gym-azul); border-color: var(--gym-azul); color: #fff; }
+.gym-casilla:active { transform: scale(0.92); }
+
+/* Fila confirmada: los números quedan como texto, sin caja. */
+.gym-fila-hecha .gym-campo { background: transparent; color: var(--gym-azul); }
+.gym-fila-hecha .gym-campo:focus { background: #fff; color: var(--gym-tinta); }
+
+/* ── Hoja inferior ── */
+@keyframes gym-sube { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes gym-velo { from { opacity: 0; } to { opacity: 1; } }
+.gym-hoja { animation: gym-sube 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.gym-velo { animation: gym-velo 180ms ease-out; }
+
+@keyframes gym-golpe {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.gym-golpe { animation: gym-golpe 260ms ease-out; }
+
+.gym-sin-barra { scrollbar-width: none; }
+.gym-sin-barra::-webkit-scrollbar { display: none; }
+
+/* ── El fuego ──────────────────────────────────────────────────────────────
+   Cada capa titila con su propio ritmo, siempre desde la base. */
+.gym-flama, .gym-flama-2, .gym-flama-3, .gym-ojos, .gym-chispa, .gym-humo, .gym-late {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+@keyframes gym-titila {
+  0%   { transform: scale(1, 1) skewX(0deg); }
+  35%  { transform: scale(1.02, 1.05) skewX(-2deg); }
+  70%  { transform: scale(0.99, 0.97) skewX(1.5deg); }
+  100% { transform: scale(1, 1) skewX(0deg); }
+}
+.gym-flama   { animation: gym-titila 1.8s ease-in-out infinite; }
+.gym-flama-2 { animation: gym-titila 1.3s ease-in-out infinite reverse; }
+.gym-flama-3 { animation: gym-titila 0.9s ease-in-out infinite; }
+
+@keyframes gym-parpadea { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
+.gym-ojos { transform-origin: 50% 50%; animation: gym-parpadea 4.5s infinite; }
+
+@keyframes gym-salta {
+  0%   { transform: translateY(0); opacity: 0; }
+  20%  { opacity: 1; }
+  100% { transform: translateY(-26px); opacity: 0; }
+}
+.gym-chispa   { animation: gym-salta 1.9s ease-out infinite; }
+.gym-chispa-2 { animation-delay: 0.6s; }
+.gym-chispa-3 { animation-delay: 1.2s; }
+
+@keyframes gym-sube-humo {
+  0%   { transform: translateY(4px); opacity: 0.2; }
+  50%  { opacity: 0.8; }
+  100% { transform: translateY(-6px); opacity: 0.2; }
+}
+.gym-humo { animation: gym-sube-humo 3.2s ease-in-out infinite; }
+
+/* La de hoy, si falta entrenar: late despacio, sin parpadear. */
+@keyframes gym-latido { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+.gym-late { animation: gym-latido 1.6s ease-in-out infinite; }
+
+/* ── Entrenar: una página por ejercicio ── */
+.gym-paginas {
+  scroll-snap-type: y mandatory;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.gym-paginas::-webkit-scrollbar { display: none; }
+.gym-pagina { scroll-snap-align: start; scroll-snap-stop: always; }
+
+@keyframes gym-empuja { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(5px); } }
+.gym-empuja { animation: gym-empuja 1.4s ease-in-out infinite; }
+
+@keyframes gym-niega {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+.gym-niega { animation: gym-niega 280ms ease-in-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gym-hoja, .gym-velo, .gym-golpe,
+  .gym-flama, .gym-flama-2, .gym-flama-3, .gym-ojos, .gym-chispa, .gym-humo, .gym-late,
+  .gym-empuja, .gym-niega { animation: none; }
+}

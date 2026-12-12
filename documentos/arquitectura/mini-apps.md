@@ -144,6 +144,7 @@ pesada — no estaba comprando casi nada.
 | Trading Journal | 7, **5 de ellas `ƒ`** | `● /trading-journal/[[...slug]]` |
 | Expandlogy | 6, **1 de ellas `ƒ`** | `● /expandlogy/[[...slug]]` |
 | Gas | — (creada ya con esta forma) | `● /gas/[[...slug]]` |
+| Gym | — (creada ya con esta forma) | `● /gym/[[...slug]]` |
 
 Las 6 rutas `ƒ` se renderizaban en el servidor bajo demanda: cada click entre
 Dashboard, Stats, Sweet Spot, Montecarlo y Variables era un viaje al servidor.

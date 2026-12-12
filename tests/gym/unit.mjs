@@ -1,0 +1,169 @@
+import { agrupar, nivelRacha, nombreGrupo, objetivoTexto, racha, semanaDeRacha, precarga, progreso, resumenSemana, ultimaVez, vistaDelDia } from './.gym/calc.mjs'
+import { diaSemana, hace, lunesDe, sumarDias } from './.gym/fechas.mjs'
+import { kg, leerDecimal, limpiarDecimal, num, pesoACampo } from './.gym/numero.mjs'
+import { objetivo, peso, fecha } from './.gym/validar.mjs'
+import { eq, ok, section, summary } from '../finanzas/harness.mjs'
+
+const serie = (n, reps, p) => ({ id: `s${n}-${reps}-${p}`, n, reps, peso: p })
+const item = (id, ejercicioId, series_ = [], extra = {}) => ({
+  id, ejercicioId, orden: 0, series: 3, repsMin: 8, repsMax: 12, rutinaItemId: null, series_, ...extra,
+})
+const sesion = (f, items) => ({ id: `ses-${f}`, fecha: f, nombre: '', nota: null, items })
+
+section('SEPARADOR DECIMAL · la coma boliviana')
+const tipear = texto => { let v = ''; for (const k of texto) v = limpiarDecimal(v + k); return v }
+eq('82,5 tecla por tecla', tipear('82,5'), '82,5')
+eq('82.5 con punto se ve con coma', tipear('82.5'), '82,5')
+eq('un solo separador', tipear('8,2,5'), '8,25')
+eq('máximo 2 decimales', tipear('2,125'), '2,12')
+eq('descarta letras', tipear('8a0'), '80')
+eq('lee 82,5', leerDecimal('82,5'), 82.5)
+eq('vacío es peso corporal', leerDecimal(''), null)
+eq('muestra 82.5 como 82,5', num(82.5), '82,5')
+eq('miles con punto', num(12340), '12.340')
+eq('peso corporal se muestra PC', kg(null), 'PC')
+eq('precarga 1250 sin separador de miles', pesoACampo(1250), '1250')
+eq('precarga 82.5', pesoACampo(82.5), '82,5')
+
+section('FECHAS · lunes primero, huso local')
+eq('12/12/2026 es sábado', diaSemana('2026-12-12'), 6)
+eq('14/12/2026 es lunes', diaSemana('2026-12-14'), 1)
+eq('13/12/2026 es domingo', diaSemana('2026-12-13'), 7)
+eq('lunes de esa semana', lunesDe('2026-12-13'), '2026-12-07')
+eq('cruza de mes', sumarDias('2026-11-30', 1), '2026-12-01')
+eq('cruza de año', sumarDias('2026-12-31', 1), '2027-01-01')
+eq('hace 7 días', hace('2026-12-05', '2026-12-12'), 'hace 7 días')
+eq('ayer', hace('2026-12-11', '2026-12-12'), 'ayer')
+
+section('VALIDACIÓN')
+ok('fecha válida', fecha('2026-12-12') === '2026-12-12')
+ok('rechaza 31 de febrero', fecha('2026-02-31') === null)
+ok('rechaza texto', fecha('hoy') === null)
+eq('rango al revés se da vuelta', objetivo({ series: 3, repsMin: 12, repsMax: 8 }), { series: 3, repsMin: 8, repsMax: 12 })
+eq('rango 10–10 es fijo', objetivo({ series: 3, repsMin: 10, repsMax: 10 }), { series: 3, repsMin: 10, repsMax: null })
+ok('rechaza 0 series', 'error' in objetivo({ series: 0, repsMin: 10 }))
+ok('rechaza 21 series', 'error' in objetivo({ series: 21, repsMin: 10 }))
+eq('peso vacío = corporal', peso(''), { ok: true, valor: null })
+eq('redondea a 2 decimales', peso(82.555), { ok: true, valor: 82.56 })
+ok('rechaza peso negativo', !peso(-1).ok)
+eq('texto del objetivo', objetivoTexto({ series: 4, repsMin: 8, repsMax: 12 }), '4 × 8–12')
+eq('texto con reps fijas', objetivoTexto({ series: 3, repsMin: 10, repsMax: null }), '3 × 10')
+
+section('EL DÍA · rutina base vs sesión')
+const rutina = [
+  { id: 'r2', dia: 6, ejercicioId: 'remo', orden: 1, series: 3, repsMin: 10, repsMax: null },
+  { id: 'r1', dia: 6, ejercicioId: 'sent', orden: 0, series: 4, repsMin: 8, repsMax: 10 },
+  { id: 'r3', dia: 1, ejercicioId: 'banca', orden: 0, series: 4, repsMin: 8, repsMax: null },
+]
+const dias = [{ dia: 6, nombre: 'Pierna', descanso: false }, { dia: 7, nombre: '', descanso: true }]
+
+let v = vistaDelDia('2026-12-12', [], rutina, dias)
+eq('sin sesión muestra la rutina del sábado, en orden', v.items.map(i => i.ejercicioId), ['sent', 'remo'])
+eq('toma el nombre del día', v.nombre, 'Pierna')
+ok('sin sesión no hay id de sesión', v.items.every(i => i.sesionItemId === null))
+
+// El sábado siguiente: otra fecha, sin sesión → la base otra vez.
+const modificada = sesion('2026-12-12', [item('i1', 'sent', [], { rutinaItemId: 'r1' }), item('i9', 'curl')])
+v = vistaDelDia('2026-12-12', [modificada], rutina, dias)
+eq('con sesión manda la sesión', v.items.map(i => i.ejercicioId), ['sent', 'curl'])
+eq('la key se conserva al pasar de base a sesión', v.items[0].key, 'r1')
+v = vistaDelDia('2026-12-19', [modificada], rutina, dias)
+eq('la semana siguiente vuelve la base', v.items.map(i => i.ejercicioId), ['sent', 'remo'])
+
+v = vistaDelDia('2026-12-13', [], rutina, dias)
+ok('domingo es descanso', v.descanso)
+v = vistaDelDia('2026-12-13', [sesion('2026-12-13', [item('x', 'curl')])], rutina, dias)
+ok('un domingo con ejercicios agregados ya no es descanso', !v.descanso)
+
+section('LA ÚLTIMA VEZ · lo que se precarga')
+const historial = [
+  sesion('2026-11-28', [item('a', 'sent', [serie(1, 8, 70), serie(2, 8, 70)])]),
+  sesion('2026-12-05', [item('b', 'sent', [serie(1, 8, 80), serie(2, 7, 80), serie(3, 6, 77.5)])]),
+  sesion('2026-12-08', [item('c', 'banca', [serie(1, 10, 60)])]),
+  // Un ejercicio que se hizo otro día de la semana también cuenta.
+  sesion('2026-12-10', [item('d', 'remo', [serie(1, 12, 40)])]),
+]
+let u = ultimaVez('sent', '2026-12-12', historial)
+eq('trae la sesión más reciente del ejercicio', u?.fecha, '2026-12-05')
+eq('con sus series en orden', u?.series_.map(s => s.peso), [80, 80, 77.5])
+eq('no mira la misma fecha ni el futuro', ultimaVez('sent', '2026-12-05', historial)?.fecha, '2026-11-28')
+eq('sin historial → null', ultimaVez('curl', '2026-12-12', historial), null)
+eq('remo aparece aunque fue un jueves', ultimaVez('remo', '2026-12-12', historial)?.fecha, '2026-12-10')
+
+const obj = { series: 4, repsMin: 8, repsMax: 10 }
+eq('serie 1 precarga la serie 1', precarga(1, u, obj), { peso: '80', reps: '8' })
+eq('serie 3 precarga 77,5', precarga(3, u, obj), { peso: '77,5', reps: '6' })
+eq('una serie de más repite la última', precarga(4, u, obj), { peso: '77,5', reps: '6' })
+eq('primera vez: sin peso, reps del objetivo', precarga(1, null, obj), { peso: '', reps: '8' })
+
+section('PROGRESO')
+const p = progreso('sent', [...historial, sesion('2026-12-12', [item('e', 'sent', [serie(1, 8, 80), serie(2, 9, 80)])])])
+eq('un punto por sesión, del más viejo al más nuevo', p.map(x => x.fecha), ['2026-11-28', '2026-12-05', '2026-12-12'])
+eq('peso = la serie más pesada', p.map(x => x.peso), [70, 80, 80])
+eq('reps totales', p.map(x => x.reps), [16, 21, 17])
+eq('series', p.map(x => x.series), [2, 3, 2])
+eq('volumen', p[1].volumen, 80 * 8 + 80 * 7 + 77.5 * 6)
+eq('el primer registro no es récord', p[0].record, false)
+eq('subir de 70 a 80 es récord', p[1].record, true)
+eq('mismo peso con más reps también', p[2].record, true)
+eq('la mejor serie a igual peso es la de más reps', p[2].mejor.reps, 9)
+
+const pc = progreso('dom', [
+  sesion('2026-12-01', [item('f', 'dom', [serie(1, 6, null)])]),
+  sesion('2026-12-08', [item('g', 'dom', [serie(1, 8, null)])]),
+])
+eq('peso corporal cuenta como 0 kg', pc.map(x => x.peso), [0, 0])
+eq('y el récord sale por reps', pc[1].record, true)
+
+section('BISERIES · bloques contiguos')
+const en = (id, conAnterior) => ({ id, conAnterior })
+eq('sin enlaces, uno por bloque', agrupar([en('a', false), en('b', false)]).map(b => b.map(i => i.id)), [['a'], ['b']])
+eq('biserie en medio', agrupar([en('a', false), en('b', false), en('c', true), en('d', false)]).map(b => b.map(i => i.id)), [['a'], ['b', 'c'], ['d']])
+eq('triserie', agrupar([en('a', false), en('b', true), en('c', true)]).map(b => b.length), [3])
+eq('el primero nunca se engancha a nada', agrupar([en('a', true), en('b', false)]).map(b => b.map(i => i.id)), [['a'], ['b']])
+eq('dos biseries seguidas', agrupar([en('a', false), en('b', true), en('c', false), en('d', true)]).map(b => b.length), [2, 2])
+eq('lista vacía', agrupar([]), [])
+eq('nombres', [2, 3, 4].map(nombreGrupo), ['Biserie', 'Triserie', 'Circuito'])
+v = vistaDelDia('2026-12-14', [], [
+  { id: 'x1', dia: 1, ejercicioId: 'banca', orden: 0, series: 4, repsMin: 8, repsMax: null, conAnterior: false },
+  { id: 'x2', dia: 1, ejercicioId: 'apert', orden: 1, series: 4, repsMin: 12, repsMax: null, conAnterior: true },
+], [])
+eq('la vista del día conserva el enlace de la rutina', v.items.map(i => i.conAnterior), [false, true])
+
+section('LA RACHA · los descansos no la cortan')
+// Rutina de lunes a viernes; sábado y domingo libres.
+const rutinaLV = [1, 2, 3, 4, 5].map(d => ({ id: `l${d}`, dia: d, ejercicioId: 'x', orden: 0, series: 3, repsMin: 8, repsMax: null, conAnterior: false }))
+const diasLV = [{ dia: 6, nombre: '', descanso: true }, { dia: 7, nombre: '', descanso: true }]
+const hizo = f => sesion(f, [item(`i-${f}`, 'x', [serie(1, 8, 50)])])
+const abierta = f => sesion(f, [item(`a-${f}`, 'x', [])])
+// Lun 30/11 a vie 4/12 entrenó todo; fin de semana libre; lun 7 a jue 10 también.
+const semanaLlena = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'].map(hizo)
+let r = racha('2026-12-10', semanaLlena, rutinaLV, diasLV)
+eq('9 días seguidos, el fin de semana no la corta', r.dias, 9)
+eq('hoy ya está hecho', r.hoy, 'hecho')
+r = racha('2026-12-11', semanaLlena, rutinaLV, diasLV)
+eq('hoy toca y no entrenó todavía: la racha sigue', [r.dias, r.hoy], [9, 'pendiente'])
+r = racha('2026-12-12', semanaLlena, rutinaLV, diasLV)
+eq('pasó el viernes sin entrenar: se apagó', r.dias, 0)
+eq('pero queda la mejor', r.mejor, 9)
+r = racha('2026-12-10', [...semanaLlena.filter(s => s.fecha !== '2026-12-03'), abierta('2026-12-03')], rutinaLV, diasLV)
+eq('abrir el día sin registrar series no cuenta', [r.dias, r.mejor], [5, 5])
+r = racha('2026-12-07', [...semanaLlena.slice(0, 5), hizo('2026-12-05'), hizo('2026-12-07')], rutinaLV, diasLV)
+eq('entrenar un sábado de descanso suma', r.dias, 7)
+eq('sin nada registrado', racha('2026-12-12', [], rutinaLV, diasLV), { dias: 0, mejor: 0, hoy: 'descanso' })
+eq('niveles de la mascota', [0, 1, 3, 7, 14, 40].map(nivelRacha), [0, 1, 2, 3, 4, 4])
+const sem = semanaDeRacha('2026-12-09', [hizo('2026-12-07'), hizo('2026-12-09')], rutinaLV, diasLV)
+eq('la semana día por día', sem.map(d => d.estado), ['hecho', 'perdido', 'hecho', 'futuro', 'futuro', 'descanso', 'descanso'])
+eq('la llama crece con cada día hecho', sem.map(d => d.orden), [1, 0, 2, 0, 0, 0, 0])
+eq('lo de antes del primer entreno no cuenta como fallado', semanaDeRacha('2026-12-09', [], rutinaLV, diasLV).map(d => d.estado).slice(0, 4), ['previo', 'previo', 'pendiente', 'futuro'])
+
+section('LA SEMANA')
+const s = resumenSemana('2026-12-12', [
+  ...historial,
+  sesion('2026-12-11', [item('h', 'curl', [])]), // sesión abierta sin series: no cuenta
+])
+eq('entrenadas de la semana', [...s.entrenadas].sort(), ['2026-12-08', '2026-12-10'])
+eq('series de la semana', s.series, 2)
+eq('volumen de la semana', s.volumen, 600 + 480)
+
+process.exit(summary() === 0 ? 0 : 1)

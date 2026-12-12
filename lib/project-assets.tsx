@@ -231,6 +231,31 @@ const AdsIcon = () => (
   </svg>
 )
 
+/* ─── Gym ──────────────────────────────────────────────────────────────────
+   Azul intenso con corte diagonal y acento rojo, igual que el encabezado de la
+   mini-app (ver app/gym/theme.css). Columnas que suben: el progreso. */
+
+const GymBanner = () => (
+  <svg width="100%" height="120" viewBox="0 0 400 120" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <rect width="400" height="120" fill="#1A3EC8" />
+    <path d="M250 0 L330 0 L280 120 L200 120 Z" fill="#2A50DC" />
+    {[0, 1, 2, 3, 4, 5].map(i => (
+      <rect key={i} x={232 + i * 22} y={92 - i * 9 - 14} width="14" height={i * 9 + 14} rx="3" fill="#FFFFFF" fillOpacity={0.35 + i * 0.13} />
+    ))}
+    <path d="M40 92 L104 92 L100 99 L36 99 Z" fill="#E0302B" />
+    <text x="40" y="62" fill="#FFFFFF" fontSize="34" fontFamily="system-ui" fontWeight="800" fontStyle="italic">Gym</text>
+  </svg>
+)
+
+const GymIcon = () => (
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    {/* Barra con discos */}
+    <line x1="2" y1="12" x2="22" y2="12" />
+    <rect x="5" y="6" width="3" height="12" />
+    <rect x="16" y="6" width="3" height="12" />
+  </svg>
+)
+
 /**
  * Catálogo de mini-apps tal como se muestran en el Hub.
  *
@@ -264,6 +289,12 @@ export const PROJECT_ASSETS: Record<string, ProjectAssets> = {
     description: 'Próximamente',
     icon: <GasIcon />,
     banner: <GasBanner />,
+  },
+  'gym': {
+    name: 'Gym',
+    description: 'Rutina semanal, registro de series y progreso de pesos.',
+    icon: <GymIcon />,
+    banner: <GymBanner />,
   },
   'ads-analizador': {
     name: 'Ads Analizador',
