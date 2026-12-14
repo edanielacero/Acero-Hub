@@ -279,6 +279,8 @@ function Entreno({ fecha }: { fecha: string }) {
   }
 
   const series = vista.items.reduce((t, i) => t + i.series_.length, 0)
+  /** Perfil nuevo: sin ningún ejercicio en la rutina base ni nada anotado ese día. */
+  const sinRutina = rutina.length === 0 && series === 0
   const seriesObjetivo = vista.items.reduce((t, i) => t + Math.max(i.series, i.series_.length), 0)
 
   // ── Piezas ──
@@ -512,8 +514,23 @@ function Entreno({ fecha }: { fecha: string }) {
       <Cuerpo>
         {error && <Aviso texto={error} />}
 
+        {/* ── Sin rutina todavía: lo primero es armarla ── */}
+        {paso === 'portada' && sinRutina && (
+          <section className="gym-card flex flex-col items-center px-5 pb-6 pt-7 text-center">
+            <Mascota nivel={nivel} className="h-[150px] w-[129px]" />
+            <h2 className="gym-titulo mt-3 text-[26px] leading-tight">Arma tu rutina</h2>
+            <p className="mt-2 max-w-[280px] text-[15px] text-[var(--gym-tinta-2)]">Elige qué entrenas cada día de la semana y empieza tu racha.</p>
+            <GymLink href="/gym/ajustes/rutina" className="gym-btn gym-btn-rojo mt-6 w-full">
+              <IcoMas size={18} /> Crear mi rutina
+            </GymLink>
+            <button className="gym-enlace mt-4 text-[14px]" onClick={() => irAPaso('edicion')}>
+              Entrenar sin rutina
+            </button>
+          </section>
+        )}
+
         {/* ── Portada de hoy: Chispa y ENTRENAR ── */}
-        {paso === 'portada' && esHoy && (
+        {paso === 'portada' && esHoy && !sinRutina && (
           <section className="gym-card flex flex-col items-center px-5 pb-6 pt-7 text-center">
             <Mascota nivel={nivel} className="h-[176px] w-[151px]" />
             <p className="gym-num mt-1 text-[48px] text-[var(--gym-tinta)]">{fuego.dias}</p>
@@ -544,7 +561,7 @@ function Entreno({ fecha }: { fecha: string }) {
         )}
 
         {/* ── Portada de otro día: cómo quedó (o qué toca) y lo que se puede hacer ── */}
-        {paso === 'portada' && !esHoy && (
+        {paso === 'portada' && !esHoy && !sinRutina && (
           <section className="gym-card flex flex-col items-center px-5 pb-6 pt-6 text-center">
             <Llama
               tipo={estadoDia === 'descanso' || estadoDia === 'pendiente' ? 'futuro' : estadoDia}
