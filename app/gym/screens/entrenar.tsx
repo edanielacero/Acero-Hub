@@ -390,7 +390,9 @@ function Entreno({ fecha }: { fecha: string }) {
     : false
   const encabezado = {
     previa: esHoy ? 'Revisa tu rutina de hoy' : `Revisa la rutina del ${corta(fecha)}`,
-    edicion: esHoy ? 'Editar rutina de hoy' : `Editar rutina del ${corta(fecha)}`,
+    edicion: rutina.length === 0
+      ? (esHoy ? 'Entreno libre de hoy' : `Entreno libre del ${corta(fecha)}`)
+      : esHoy ? 'Editar rutina de hoy' : `Editar rutina del ${corta(fecha)}`,
     curso: esHoy ? `Hoy · ${corta(fecha)}` : `${DIAS[vista.dia].largo} ${corta(fecha)}`,
     resumen: esHoy ? 'Resumen de hoy' : `Resumen del ${corta(fecha)}`,
   }[paso as 'previa' | 'edicion' | 'curso' | 'resumen']
@@ -482,7 +484,11 @@ function Entreno({ fecha }: { fecha: string }) {
               </p>
             )}
             {paso === 'edicion' && (
-              <p className="mt-1.5 text-[14px] text-white/75">Los cambios valen solo para este día. Tu rutina base no cambia.</p>
+              <p className="mt-1.5 text-[14px] text-white/75">
+                {rutina.length === 0
+                  ? `Agrega los ejercicios que vas a hacer ${esHoy ? 'hoy' : 'este día'}.`
+                  : 'Los cambios valen solo para este día. Tu rutina base no cambia.'}
+              </p>
             )}
 
             {bloques.length > 0 && (paso === 'curso' || paso === 'resumen') && (
