@@ -1,8 +1,8 @@
 'use client'
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { agrupar, nivelRacha, nombreGrupo, objetivoTexto, racha, semanaDeRacha, vistaDelDia, type ItemDelDia } from '@/lib/gym/calc'
-import { DIAS, aFecha, corta, hoy, mesLargo, sumarDias } from '@/lib/gym/fechas'
+import { DIAS_POR_VIDA, VIDAS_MAX, agrupar, nivelRacha, nombreGrupo, objetivoTexto, racha, semanaDeRacha, vistaDelDia, type ItemDelDia } from '@/lib/gym/calc'
+import { DIAS, aFecha, corta, diaSemana, hoy, mesLargo, sumarDias } from '@/lib/gym/fechas'
 import { fecha as validarFecha } from '@/lib/gym/validar'
 import type { Ejercicio } from '@/lib/gym/types'
 import { useGym } from '../components/data'
@@ -11,7 +11,7 @@ import {
   IcoBandera, IcoCheck, IcoFlechaDer, IcoReps, IcoDeshacer, IcoLapiz, IcoMas, IcoOjo, IcoSeguir, IcoSeries, MapaMuscular,
 } from '../components/iconos'
 import { MenuEjercicio } from '../components/menu-ejercicio'
-import { Chispita, Llama, Mascota } from '../components/racha'
+import { Chispita, Corazon, Llama, Mascota, Vidas } from '../components/racha'
 import { SelectorEjercicio } from '../components/selector'
 import { Aviso, Cuerpo, Flecha, Hero, Hoja, Opcion, Pagina } from '../components/ui'
 import { GymLink, useGymRouter } from '../router'
@@ -128,15 +128,15 @@ const TERMINAR = '__terminar__'
 
 function Entreno({ fecha }: { fecha: string }) {
   const { navigate } = useGymRouter()
-  const { sesiones, rutina, dias, feriados, ejercicios, nombreDe, volverABase, agregarASesion } = useGym()
+  const { sesiones, rutina, dias, feriados, marcas, marcarRacha, ejercicios, nombreDe, volverABase, agregarASesion } = useGym()
   const hoyF = hoy()
   const esHoy = fecha === hoyF
   const vista = useMemo(() => vistaDelDia(fecha, sesiones, rutina, dias, feriados), [fecha, sesiones, rutina, dias, feriados])
   const reg = useRegistro(fecha, vista.sesion?.id ?? null)
   const bloques = useMemo(() => agrupar(vista.items), [vista.items])
-  const fuego = useMemo(() => racha(hoyF, sesiones, rutina, dias, feriados), [hoyF, sesiones, rutina, dias, feriados])
+  const fuego = useMemo(() => racha(hoyF, sesiones, rutina, dias, feriados, marcas), [hoyF, sesiones, rutina, dias, feriados, marcas])
   /** La semana del día que se mira, para la tira de días de arriba. */
-  const semana = useMemo(() => semanaDeRacha(hoyF, sesiones, rutina, dias, feriados, fecha), [hoyF, sesiones, rutina, dias, feriados, fecha])
+  const semana = useMemo(() => semanaDeRacha(hoyF, sesiones, rutina, dias, feriados, fecha, marcas), [hoyF, sesiones, rutina, dias, feriados, fecha, marcas])
   const estadoDia = semana.find(d => d.fecha === fecha)?.estado ?? 'futuro'
 
   const haySeries = vista.items.some(i => i.series_.length > 0)
@@ -350,6 +350,25 @@ function Entreno({ fecha }: { fecha: string }) {
     : bloques.length === 0 ? `No hay ejercicios para el ${DIAS[vista.dia].largo.toLowerCase()}.`
       : fuego.dias > 0 ? 'Entrena hoy para que Chispa siga creciendo.' : null
 
+  // ── Racha cortada ──
+  // Se muestra en la portada de hoy. Si alcanzan las vidas, es obligatorio
+  // usarlas (no hay "empezar de cero"); si no, solo queda empezar de cero.
+  // Sin vidas y con una racha corta (1 o 2 días) no vale la pena interrumpir.
+  const corte = fuego.corte
+  const cortada = paso === 'portada' && esHoy && !sinRutina && corte && (corte.puede || corte.racha >= 3) ? corte : null
+  const [decidiendo, setDecidiendo] = useState(false)
+  const [errorCorte, setErrorCorte] = useState<string | null>(null)
+  const decidirCorte = async (tipo: 'vida' | 'reinicio') => {
+    if (!corte) return
+    setDecidiendo(true); setErrorCorte(null)
+    const r = await marcarRacha(tipo, corte.dias)
+    setDecidiendo(false)
+    if (!r.ok) setErrorCorte(r.error)
+  }
+  const faltaste = corte
+    ? `No entrenaste ${corte.dias.map(f => `el ${DIAS[diaSemana(f)].largo.toLowerCase()} ${aFecha(f).getDate()}`).join(corte.dias.length > 2 ? ', ' : ' ni ')}.`
+    : ''
+
   /** La portada de otro día: qué pasó (o qué toca) y el botón que corresponde. */
   const otroDia: { etiqueta: string; detalle: string | null; accion: { texto: string; paso: Paso; estilo: string } | null } = (() => {
     const registrar = { texto: 'Registrar este día', paso: (bloques.length ? 'previa' : 'edicion') as Paso, estilo: 'gym-btn-suave' }
@@ -362,6 +381,8 @@ function Entreno({ fecha }: { fecha: string }) {
         }
       case 'perdido':
         return { etiqueta: 'No entrenado', detalle: 'Si entrenaste y no lo anotaste, todavía puedes registrarlo.', accion: registrar }
+      case 'salvado':
+        return { etiqueta: 'Salvado con una vida', detalle: 'No entrenaste, pero una vida mantuvo tu racha.', accion: registrar }
       case 'previo':
         return { etiqueta: 'Sin registro', detalle: null, accion: registrar }
       case 'descanso':
@@ -443,7 +464,8 @@ function Entreno({ fecha }: { fecha: string }) {
               <span className="grid h-3 place-items-center">
                 {d.estado === 'hecho'
                   ? <Chispita className="h-3 w-3" color={sel ? 'var(--gym-rojo)' : 'var(--gym-oro)'} />
-                  : d.estado === 'perdido' ? <span className={`h-1.5 w-1.5 rounded-full ${sel ? 'bg-[var(--gym-borde-fuerte)]' : 'bg-white/35'}`} /> : null}
+                  : d.estado === 'perdido' ? <span className={`h-1.5 w-1.5 rounded-full ${sel ? 'bg-[var(--gym-borde-fuerte)]' : 'bg-white/35'}`} />
+                    : d.estado === 'salvado' ? <Corazon className="h-3 w-3" /> : null}
               </span>
             </button>
           )
@@ -535,8 +557,45 @@ function Entreno({ fecha }: { fecha: string }) {
           </section>
         )}
 
+        {/* ── Se cortó la racha: si alcanzan las vidas, usarlas es obligatorio ── */}
+        {cortada && (
+          <section className="gym-card flex flex-col items-center px-5 pb-6 pt-7 text-center" aria-live="polite">
+            <Mascota nivel={0} className="h-[132px] w-[113px]" />
+            <p className="mt-2 text-[12px] font-bold uppercase tracking-[0.1em] text-[var(--gym-rojo)]">Se apagó tu racha</p>
+            <p className="gym-num mt-1 text-[56px] leading-none text-[var(--gym-tinta-3)] line-through decoration-[var(--gym-rojo)] decoration-[5px]">{cortada.racha}</p>
+            <p className="mt-1 text-[15px] font-semibold">{cortada.racha === 1 ? 'día de racha' : 'días de racha'}</p>
+            <p className="mt-2 max-w-[290px] text-[15px] text-[var(--gym-tinta-2)]">{faltaste}</p>
+
+            <Vidas n={fuego.vidas} max={VIDAS_MAX} className="mt-5" />
+            <p className="mt-1.5 text-[13px] text-[var(--gym-tinta-3)]">
+              {fuego.vidas === 1 ? 'Tienes 1 vida' : `Tienes ${fuego.vidas} vidas`}
+            </p>
+
+            {cortada.puede ? (
+              <>
+                <button className="gym-btn gym-btn-rojo mt-5 w-full" disabled={decidiendo} onClick={() => void decidirCorte('vida')}>
+                  <Corazon className="h-5 w-5 [&_path:first-child]:fill-white" /> {cortada.dias.length === 1 ? 'Usar 1 vida' : `Usar ${cortada.dias.length} vidas`}
+                </button>
+                <p className="mt-2 text-[13px] text-[var(--gym-tinta-3)]">Tu racha vuelve a {cortada.racha + fuego.dias} {cortada.racha + fuego.dias === 1 ? 'día' : 'días'}.</p>
+              </>
+            ) : (
+              <>
+                <p className="mt-4 max-w-[290px] text-[14px] text-[var(--gym-tinta-2)]">
+                  {fuego.vidas === 0
+                    ? `Sin vidas no se puede recuperar. Ganas una cada ${DIAS_POR_VIDA} días entrenados.`
+                    : `Para recuperarla necesitas ${cortada.dias.length} vidas.`}
+                </p>
+                <button className="gym-btn gym-btn-rojo mt-5 w-full" disabled={decidiendo} onClick={() => void decidirCorte('reinicio')}>
+                  Empezar de cero
+                </button>
+              </>
+            )}
+            {errorCorte && <p className="mt-3 text-[14px] text-[var(--gym-rojo)]">{errorCorte}</p>}
+          </section>
+        )}
+
         {/* ── Portada de hoy: Chispa y ENTRENAR ── */}
-        {paso === 'portada' && esHoy && !sinRutina && (
+        {paso === 'portada' && esHoy && !sinRutina && !cortada && (
           <section className="gym-card flex flex-col items-center px-5 pb-6 pt-7 text-center">
             <Mascota nivel={nivel} className="h-[176px] w-[151px]" />
             <p className="gym-num mt-1 text-[48px] text-[var(--gym-tinta)]">{fuego.dias}</p>

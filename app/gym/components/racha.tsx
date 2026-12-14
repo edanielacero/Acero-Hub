@@ -533,7 +533,7 @@ export function Chispita({ className = '', color = 'currentColor' }: { className
   )
 }
 
-export type TipoLlama = 'hecho' | 'pendiente' | 'perdido' | 'futuro' | 'previo'
+export type TipoLlama = 'hecho' | 'pendiente' | 'perdido' | 'futuro' | 'previo' | 'salvado'
 
 /**
  * La llamita de un día. Lleva los colores de Chispa en el nivel de la racha
@@ -547,6 +547,14 @@ export function Llama({ tipo, orden = 1, nivel = 1, className = '' }: { tipo: Ti
   // Las del dios llevan sus tres lenguas.
   const silueta = siluetaDe(nivel)
   const borde = 'var(--chispa-sombra)'
+  // Un día salvado con una vida: el corazón ocupa el lugar de la llama.
+  if (tipo === 'salvado') {
+    return (
+      <svg viewBox="0 0 120 140" className={className} aria-hidden>
+        <g transform="translate(60 92) scale(3.2) translate(-12 -12.5)"><path d={CORAZON} fill="var(--gym-rojo)" /></g>
+      </svg>
+    )
+  }
   if (tipo !== 'hecho') {
     const estilo = {
       pendiente: { fill: 'none', stroke: borde, dash: '7 6' },
@@ -587,5 +595,35 @@ export function Llama({ tipo, orden = 1, nivel = 1, className = '' }: { tipo: Ti
         </g>
       </g>
     </svg>
+  )
+}
+
+/** Un corazón, en una caja de 24 × 24. */
+const CORAZON = 'M12 21C12 21 3.6 15.9 2.3 10.5 1.4 6.9 3.7 4 6.9 4 9 4 10.7 5.2 12 7 13.3 5.2 15 4 17.1 4 20.3 4 22.6 6.9 21.7 10.5 20.4 15.9 12 21 12 21Z'
+
+/** Una vida: llena (roja, con brillo) o vacía (solo el contorno). */
+export function Corazon({ lleno = true, className = '' }: { lleno?: boolean; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden>
+      {lleno ? (
+        <>
+          <path d={CORAZON} fill="var(--gym-rojo)" />
+          <path d="M6.4 7.6C5.6 8.2 5.2 9.2 5.4 10.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" opacity="0.7" />
+        </>
+      ) : (
+        <path d={CORAZON} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+      )}
+    </svg>
+  )
+}
+
+/** Las vidas guardadas: tantos corazones como el máximo, llenos los que hay. */
+export function Vidas({ n, max, className = '', vacio = 'text-[var(--gym-borde-fuerte)]' }: { n: number; max: number; className?: string; vacio?: string }) {
+  return (
+    <span className={`flex items-center gap-1 ${className}`} role="img" aria-label={`${n} de ${max} vidas`}>
+      {Array.from({ length: max }, (_, i) => (
+        <Corazon key={i} lleno={i < n} className={`h-[22px] w-[22px] ${i < n ? '' : vacio}`} />
+      ))}
+    </span>
   )
 }

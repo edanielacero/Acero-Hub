@@ -1,4 +1,5 @@
 import type { AjusteFeriado } from './feriados'
+import type { MarcaRacha } from './types'
 import type { Dia, DiaSemana, Ejercicio, RutinaItem, Serie, Sesion, SesionItem } from './types'
 
 export const EJ_COLS = 'id, nombre, grupo'
@@ -8,6 +9,7 @@ export const SERIE_COLS = 'id, n, reps, peso'
 export const ITEM_COLS =
   `id, ejercicio_id, orden, series, reps_min, reps_max, rutina_item_id, con_anterior, nota, gym_series(${SERIE_COLS})`
 export const FERIADO_COLS = 'fecha, nombre, activo'
+export const MARCA_COLS = 'fecha, tipo'
 export const SESION_COLS = `id, fecha, nombre, nota, gym_sesion_ejercicios(${ITEM_COLS})`
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -68,4 +70,9 @@ export const mapFeriado = (r: Row): AjusteFeriado => ({
   fecha: r.fecha,
   nombre: r.nombre ?? '',
   activo: Boolean(r.activo),
+})
+
+export const mapMarca = (r: Row): MarcaRacha => ({
+  fecha: r.fecha,
+  tipo: r.tipo === 'vida' ? 'vida' : 'reinicio',
 })

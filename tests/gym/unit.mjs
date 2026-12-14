@@ -151,13 +151,49 @@ r = racha('2026-12-10', [...semanaLlena.filter(s => s.fecha !== '2026-12-03'), a
 eq('abrir el día sin registrar series no cuenta', [r.dias, r.mejor], [5, 5])
 r = racha('2026-12-07', [...semanaLlena.slice(0, 5), hizo('2026-12-05'), hizo('2026-12-07')], rutinaLV, diasLV)
 eq('entrenar un sábado de descanso suma', r.dias, 7)
-eq('sin nada registrado', racha('2026-12-12', [], rutinaLV, diasLV), { dias: 0, mejor: 0, hoy: 'descanso' })
+{
+  const v = racha('2026-12-12', [], rutinaLV, diasLV)
+  eq('sin nada registrado', [v.dias, v.mejor, v.hoy, v.vidas, v.corte], [0, 0, 'descanso', 0, null])
+}
 eq('niveles de la mascota', [0, 1, 2, 3, 6, 7, 13, 14, 20, 21, 29, 30, 59, 60, 99, 100, 364, 365, 1000].map(nivelRacha), [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9])
 const sem = semanaDeRacha('2026-12-09', [hizo('2026-12-07'), hizo('2026-12-09')], rutinaLV, diasLV)
 eq('la semana día por día', sem.map(d => d.estado), ['hecho', 'perdido', 'hecho', 'futuro', 'futuro', 'descanso', 'descanso'])
 eq('la llama crece con cada día hecho', sem.map(d => d.orden), [1, 0, 2, 0, 0, 0, 0])
 eq('lo de antes del primer entreno no cuenta como fallado', semanaDeRacha('2026-12-09', [], rutinaLV, diasLV).map(d => d.estado).slice(0, 4), ['previo', 'previo', 'pendiente', 'futuro'])
 eq('la semana de otra fecha, para la tira de días', semanaDeRacha('2026-12-16', [hizo('2026-12-01'), hizo('2026-12-07')], rutinaLV, diasLV, undefined, '2026-12-03').map(d => d.estado), ['previo', 'hecho', 'perdido', 'perdido', 'perdido', 'descanso', 'descanso'])
+
+section('VIDAS DE LA RACHA')
+{
+  const marcas = (vidas = [], reinicios = []) => ({ vidas: new Set(vidas), reinicios: new Set(reinicios) })
+  // Diez días hábiles entrenados (30 nov al 11 dic) y el lunes 14 sin entrenar.
+  const diez = [...semanaLlena, hizo('2026-12-11')]
+  let v = racha('2026-12-11', diez.slice(0, 6), rutinaLV, diasLV)
+  eq('seis días entrenados: todavía sin vidas', [v.vidas, v.faltanParaVida], [0, 1])
+  v = racha('2026-12-11', diez, rutinaLV, diasLV)
+  eq('al séptimo se gana una vida', [v.vidas, v.faltanParaVida], [1, 4])
+
+  v = racha('2026-12-15', diez, rutinaLV, diasLV)
+  eq('faltó el lunes: la racha se corta y queda el corte', [v.dias, v.corte], [0, { racha: 10, dias: ['2026-12-14'], puede: true }])
+  v = racha('2026-12-15', diez, rutinaLV, diasLV, undefined, marcas(['2026-12-14']))
+  eq('con la vida usada, la racha sigue y la vida se gasta', [v.dias, v.vidas, v.corte], [10, 0, null])
+  eq('el día salvado se ve como salvado', semanaDeRacha('2026-12-15', diez, rutinaLV, diasLV, undefined, '2026-12-15', marcas(['2026-12-14']))[0].estado, 'salvado')
+  v = racha('2026-12-15', diez, rutinaLV, diasLV, undefined, marcas([], ['2026-12-14']))
+  eq('si empezó de cero, ya no se ofrece', [v.dias, v.corte], [0, null])
+
+  v = racha('2026-12-16', diez, rutinaLV, diasLV)
+  eq('dos días fallados cuestan dos vidas: con una no alcanza', v.corte, { racha: 10, dias: ['2026-12-14', '2026-12-15'], puede: false })
+
+  // Tres días, un fallo sin vidas, y después siete días más: la vida ganada después une la racha.
+  const antes = ['2026-11-30', '2026-12-01', '2026-12-02'].map(hizo)
+  const despues = ['2026-12-04', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14'].map(hizo)
+  v = racha('2026-12-14', [...antes, ...despues], rutinaLV, diasLV)
+  eq('con la vida ganada después, el corte se puede revivir', [v.dias, v.vidas, v.corte], [7, 1, { racha: 3, dias: ['2026-12-03'], puede: true }])
+  v = racha('2026-12-14', [...antes, ...despues], rutinaLV, diasLV, undefined, marcas(['2026-12-03']))
+  eq('y al usarla se suman las dos rachas', [v.dias, v.vidas], [10, 0])
+
+  const muchos = Array.from({ length: 40 }, (_, i) => sumarDias('2026-10-01', i)).map(hizo)
+  eq('como mucho tres vidas', racha('2026-11-09', muchos, rutinaLV, diasLV).vidas, 3)
+}
 
 section('LA SEMANA')
 const s = resumenSemana('2026-12-12', [

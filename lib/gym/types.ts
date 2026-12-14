@@ -67,3 +67,9 @@ export interface Sesion {
   nota: string | null
   items: SesionItem[]
 }
+
+/** Lo que decidió el usuario sobre un día fallado: gastar una vida o empezar de cero. */
+export interface MarcaRacha {
+  fecha: string
+  tipo: 'vida' | 'reinicio'
+}

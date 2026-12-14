@@ -267,6 +267,22 @@ export function resumenSemana(fecha: string, sesiones: Sesion[]): ResumenSemana 
  */
 export type EstadoDia = 'hecho' | 'pendiente' | 'perdido' | 'descanso' | 'futuro'
 
+/**
+ * Lo que decidió el usuario cuando se le cortó la racha, día por día:
+ * · vidas     → gastó una vida en ese día: no corta la racha (tampoco suma).
+ * · reinicios → eligió empezar de cero: ese hueco no se le vuelve a ofrecer.
+ */
+export interface MarcasRacha {
+  vidas: ReadonlySet<string>
+  reinicios: ReadonlySet<string>
+}
+export const SIN_MARCAS: MarcasRacha = { vidas: new Set(), reinicios: new Set() }
+
+/** Se gana una vida cada tantos días entrenados… */
+export const DIAS_POR_VIDA = 7
+/** …y se guardan como mucho estas. */
+export const VIDAS_MAX = 3
+
 /** ¿La rutina base pide entrenar ese día de la semana? */
 export function tocaEntrenar(fecha: string, rutina: RutinaItem[], dias: Dia[], feriados: Feriados = SIN_FERIADOS): boolean {
   if (feriados.has(fecha)) return false
@@ -294,26 +310,67 @@ export interface Racha {
   dias: number
   mejor: number
   hoy: EstadoDia
+  /** Vidas guardadas, de 0 a VIDAS_MAX. */
+  vidas: number
+  /** Días entrenados que faltan para ganar la próxima (si no está lleno). */
+  faltanParaVida: number
+  /**
+   * El último corte sin resolver: la racha que se perdió y los días fallados
+   * (cada uno cuesta una vida). Si alcanzan las vidas, usarlas es obligatorio
+   * (`puede`); si no, solo queda empezar de cero. Null si no hubo corte o si
+   * ya se resolvió.
+   */
+  corte: { racha: number; dias: string[]; puede: boolean } | null
 }
 
 /**
  * Recorre desde el primer día entrenado hasta hoy. Se juzga con la rutina base
  * de ahora: es la única que se guarda, y para una racha alcanza.
+ *
+ * Las vidas salen del mismo recorrido: cada DIAS_POR_VIDA días entrenados se
+ * gana una (hasta VIDAS_MAX) y cada día salvado con una vida gasta una. Se
+ * puede gastar una vida ganada después del corte (entrenar de nuevo y volver a
+ * unir la racha): por eso la cuenta puede quedar en negativo un rato.
  */
-export function racha(hoyF: string, sesiones: Sesion[], rutina: RutinaItem[], dias: Dia[], feriados: Feriados = SIN_FERIADOS): Racha {
+export function racha(
+  hoyF: string, sesiones: Sesion[], rutina: RutinaItem[], dias: Dia[],
+  feriados: Feriados = SIN_FERIADOS, marcas: MarcasRacha = SIN_MARCAS,
+): Racha {
   const hechos = diasEntrenados(sesiones)
   const hoyE = estadoDelDia(hoyF, hoyF, hechos, rutina, dias, feriados)
   const primero = [...hechos].filter(f => f <= hoyF).sort()[0]
-  if (!primero) return { dias: 0, mejor: 0, hoy: hoyE }
+  if (!primero) return { dias: 0, mejor: 0, hoy: hoyE, vidas: 0, faltanParaVida: DIAS_POR_VIDA, corte: null }
 
   let actual = 0
   let mejor = 0
+  let vidas = 0
+  let hacia = 0
+  // El último hueco: los días fallados seguidos (sin salvar) y la racha que cortaron.
+  let hueco: { racha: number; dias: string[]; abierto: boolean } | null = null
   for (let f = primero; f <= hoyF; f = sumarDias(f, 1)) {
     const e = estadoDelDia(f, hoyF, hechos, rutina, dias, feriados)
-    if (e === 'hecho') mejor = Math.max(mejor, ++actual)
-    else if (e === 'perdido') actual = 0
+    if (e === 'hecho') {
+      mejor = Math.max(mejor, ++actual)
+      if (++hacia >= DIAS_POR_VIDA) { hacia = 0; if (vidas < VIDAS_MAX) vidas++ }
+      if (hueco) hueco.abierto = false
+    } else if (e === 'perdido') {
+      if (marcas.vidas.has(f)) { vidas--; continue }
+      if (hueco?.abierto) hueco.dias.push(f)
+      else hueco = { racha: actual, dias: [f], abierto: true }
+      actual = 0
+    }
   }
-  return { dias: actual, mejor, hoy: hoyE }
+
+  const libres = Math.max(0, vidas)
+  const vigente = hueco && hueco.racha > 0 && !hueco.dias.some(f => marcas.reinicios.has(f))
+  return {
+    dias: actual,
+    mejor,
+    hoy: hoyE,
+    vidas: libres,
+    faltanParaVida: DIAS_POR_VIDA - hacia,
+    corte: vigente ? { racha: hueco!.racha, dias: hueco!.dias, puede: libres >= hueco!.dias.length } : null,
+  }
 }
 
 /** Desde cuántos días de racha arranca cada nivel de la mascota (el índice es el nivel). */
@@ -329,8 +386,11 @@ export const nivelRacha = (d: number) => {
 export interface DiaDeLaSemana {
   fecha: string
   dia: DiaSemana
-  /** `previo`: tocaba, pero fue antes del primer entreno: no se cuenta como fallado. */
-  estado: EstadoDia | 'previo'
+  /**
+   * `previo`: tocaba, pero fue antes del primer entreno: no se cuenta como fallado.
+   * `salvado`: tocaba y no entrenó, pero gastó una vida: no cortó la racha.
+   */
+  estado: EstadoDia | 'previo' | 'salvado'
   /** Para los días hechos, cuál es en la semana (1.º, 2.º…): la llama crece con él. */
   orden: number
 }
@@ -338,6 +398,7 @@ export interface DiaDeLaSemana {
 /** `semana`: cualquier fecha de la semana a mostrar (por defecto, la de hoy). */
 export function semanaDeRacha(
   hoyF: string, sesiones: Sesion[], rutina: RutinaItem[], dias: Dia[], feriados: Feriados = SIN_FERIADOS, semana: string = hoyF,
+  marcas: MarcasRacha = SIN_MARCAS,
 ): DiaDeLaSemana[] {
   const hechos = diasEntrenados(sesiones)
   const lunes = lunesDe(semana)
@@ -346,7 +407,9 @@ export function semanaDeRacha(
   return ([1, 2, 3, 4, 5, 6, 7] as DiaSemana[]).map(d => {
     const fecha = sumarDias(lunes, d - 1)
     const e = estadoDelDia(fecha, hoyF, hechos, rutina, dias, feriados)
-    const estado = e === 'perdido' && (!primero || fecha < primero) ? 'previo' : e
+    const estado = e !== 'perdido' ? e
+      : !primero || fecha < primero ? 'previo'
+        : marcas.vidas.has(fecha) ? 'salvado' : e
     return { fecha, dia: d, estado, orden: estado === 'hecho' ? ++n : 0 }
   })
 }

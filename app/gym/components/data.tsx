@@ -4,10 +4,10 @@ import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react'
 import { createClient } from '@/lib/supabase'
-import type { Feriados, ItemDelDia } from '@/lib/gym/calc'
+import type { Feriados, ItemDelDia, MarcasRacha } from '@/lib/gym/calc'
 import { hoy } from '@/lib/gym/fechas'
 import { aniosEntre, feriadosEfectivos, type AjusteFeriado } from '@/lib/gym/feriados'
-import type { Dia, DiaSemana, Ejercicio, Objetivo, RutinaItem, Serie, Sesion, SesionItem } from '@/lib/gym/types'
+import type { Dia, DiaSemana, Ejercicio, MarcaRacha, Objetivo, RutinaItem, Serie, Sesion, SesionItem } from '@/lib/gym/types'
 
 /**
  * Todo el estado de Gym. Se trae de una vez y las cuentas se hacen en el
@@ -30,6 +30,10 @@ interface Gym {
   guardarFeriado: (a: AjusteFeriado) => Promise<Resultado<null>>
   /** Vuelve una fecha al cálculo: deshace un feriado quitado o borra uno propio. */
   borrarAjusteFeriado: (fecha: string) => Promise<Resultado<null>>
+  /** Lo decidido sobre los días fallados: dónde se gastó una vida y dónde se empezó de cero. */
+  marcas: MarcasRacha
+  /** Gasta una vida en cada fecha (`vida`) o empieza de cero desde ellas (`reinicio`). */
+  marcarRacha: (tipo: MarcaRacha['tipo'], fechas: string[]) => Promise<Resultado<null>>
   recargar: () => Promise<void>
   nombreDe: (ejercicioId: string) => string
 
@@ -104,6 +108,7 @@ export function GymProvider({ children }: { children: ReactNode }) {
   const [rutina, setRutina] = useState<RutinaItem[]>([])
   const [sesiones, setSesiones] = useState<Sesion[]>([])
   const [ajustesFeriados, setAjustesFeriados] = useState<AjusteFeriado[]>([])
+  const [listaMarcas, setListaMarcas] = useState<MarcaRacha[]>([])
 
   /** `silencioso`: refresco de fondo; si falla, se sigue mostrando lo que había. */
   const traer = useCallback(async (silencioso: boolean) => {
@@ -116,6 +121,7 @@ export function GymProvider({ children }: { children: ReactNode }) {
       setRutina(j.rutina ?? [])
       setSesiones(j.sesiones ?? [])
       setAjustesFeriados(j.feriados ?? [])
+      setListaMarcas(j.marcas ?? [])
       setEstado('listo')
     } catch {
       if (!silencioso) setEstado('error')
@@ -160,6 +166,20 @@ export function GymProvider({ children }: { children: ReactNode }) {
     const r = await mutar<null>(`/api/gym/feriados?fecha=${fecha}`, enviar('DELETE'), () => null)
     if (r.ok) setAjustesFeriados(prev => prev.filter(x => x.fecha !== fecha))
     return r
+  }, [])
+
+  // ── Vidas de la racha ──
+  const marcas = useMemo<MarcasRacha>(() => ({
+    vidas: new Set(listaMarcas.filter(m => m.tipo === 'vida').map(m => m.fecha)),
+    reinicios: new Set(listaMarcas.filter(m => m.tipo === 'reinicio').map(m => m.fecha)),
+  }), [listaMarcas])
+
+  const marcarRacha = useCallback(async (tipo: MarcaRacha['tipo'], fechas: string[]) => {
+    const r = await mutar('/api/gym/racha', enviar('POST', { tipo, fechas }), j => j.marcas as MarcaRacha[])
+    if (!r.ok) return r
+    const nuevas = new Set(r.valor.map(m => m.fecha))
+    setListaMarcas(prev => [...prev.filter(m => !nuevas.has(m.fecha)), ...r.valor])
+    return { ok: true, valor: null } as const
   }, [])
 
   // ── Catálogo ──
@@ -317,6 +337,7 @@ export function GymProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={{
       estado, ejercicios, dias, rutina, sesiones, feriados, ajustesFeriados, guardarFeriado, borrarAjusteFeriado,
+      marcas, marcarRacha,
       recargar, nombreDe,
       crearEjercicio, renombrarEjercicio, guardarDia,
       resolverItem, iniciarSesion, volverABase, agregarASesion, cambiarItem, quitarItem,

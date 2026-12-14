@@ -3,14 +3,14 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import {
   METRICAS, SIN_GRUPO, metricaNatural, nivelRacha, normalizar, porGrupo, progreso, racha, semanaDeRacha,
-  type DiaDeLaSemana, type Metrica, type Punto,
+  type DiaDeLaSemana, type Metrica, type Punto, VIDAS_MAX,
 } from '@/lib/gym/calc'
 import { DIAS, aFecha, corta, hoy } from '@/lib/gym/fechas'
 import { num } from '@/lib/gym/numero'
 import type { Ejercicio } from '@/lib/gym/types'
 import { useGym } from '../components/data'
 import { Chispa, Grafico } from '../components/grafico'
-import { Llama, Mascota } from '../components/racha'
+import { Llama, Mascota, Vidas } from '../components/racha'
 import { Cuerpo, Flecha, Hero, Hoja, Pagina, SeparadorGrupo, Tarjeta, TituloTarjeta } from '../components/ui'
 import { GymLink } from '../router'
 
@@ -21,18 +21,20 @@ import { GymLink } from '../router'
  * vive en la primera pestaña.
  */
 export function ProgresoScreen() {
-  const { sesiones, rutina, dias, feriados } = useGym()
+  const { sesiones, rutina, dias, feriados, marcas } = useGym()
   const hoyF = hoy()
   const sinRutina = rutina.length === 0
 
-  const fuego = useMemo(() => racha(hoyF, sesiones, rutina, dias, feriados), [hoyF, sesiones, rutina, dias, feriados])
-  const semanaDias = useMemo(() => semanaDeRacha(hoyF, sesiones, rutina, dias, feriados), [hoyF, sesiones, rutina, dias, feriados])
+  const fuego = useMemo(() => racha(hoyF, sesiones, rutina, dias, feriados, marcas), [hoyF, sesiones, rutina, dias, feriados, marcas])
+  const semanaDias = useMemo(() => semanaDeRacha(hoyF, sesiones, rutina, dias, feriados, hoyF, marcas), [hoyF, sesiones, rutina, dias, feriados, marcas])
   const tocan = semanaDias.filter(d => d.estado !== 'descanso').length
   const hechos = semanaDias.filter(d => d.estado === 'hecho').length
 
   const mensaje = sinRutina
     ? 'Arma tu semana base y el primer entreno la enciende.'
-    : fuego.hoy === 'hecho'
+    : fuego.corte?.puede
+      ? `Se apagó tu racha de ${fuego.corte.racha} días. Usa una vida en Entrenar para recuperarla.`
+      : fuego.hoy === 'hecho'
       ? 'Hoy ya sumaste. Chispa está feliz.'
       : fuego.hoy === 'pendiente'
         ? fuego.dias > 0 ? 'Hoy toca: entrena para que no se apague.' : 'Hoy toca: tu próximo entreno la enciende.'
@@ -53,6 +55,19 @@ export function ProgresoScreen() {
             )}
           </div>
         </div>
+        {!sinRutina && (
+          // Las vidas: 1 cada DIAS_POR_VIDA días entrenados, hasta VIDAS_MAX.
+          <div className="mt-3 flex items-center gap-3 rounded-2xl bg-white/10 px-3.5 py-2.5">
+            <Vidas n={fuego.vidas} max={VIDAS_MAX} vacio="text-white/40" />
+            <span className="text-[14px] leading-tight text-white/85">
+              {fuego.vidas === VIDAS_MAX
+                ? 'Tienes todas tus vidas. ¡Tu racha está protegida!'
+                : fuego.faltanParaVida === 1
+                  ? 'Entrena 1 día más y gana una vida para tu racha'
+                  : `Entrena ${fuego.faltanParaVida} días más y gana una vida para tu racha`}
+            </span>
+          </div>
+        )}
         <p className="mt-3 text-[15px] text-white/85">{mensaje}</p>
 
         {sinRutina ? (
@@ -294,7 +309,7 @@ function Titular({ puntos, metrica, unidad }: { puntos: Punto[]; metrica: Metric
   )
 }
 
-const NOMBRE_ESTADO = { hecho: 'entrenado', pendiente: 'toca hoy', perdido: 'no entrenado', futuro: 'toca', descanso: 'descanso', previo: 'antes de empezar' }
+const NOMBRE_ESTADO = { hecho: 'entrenado', pendiente: 'toca hoy', perdido: 'no entrenado', futuro: 'toca', descanso: 'descanso', previo: 'antes de empezar', salvado: 'salvado con una vida' }
 
 /** Un día de la semana: su letra, su llama (o un guion si es descanso) y su número. */
 function DiaLlama({ d, hoyF, nivel }: { d: DiaDeLaSemana; hoyF: string; nivel: number }) {
