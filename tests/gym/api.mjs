@@ -251,8 +251,51 @@ try {
   res = await api(`/api/gym/sesion-ejercicios/${sesMie.items[2].id}`, { method: 'DELETE' })
   eq('quitar uno del medio o del final no suelta nada', (await res.json()).soltado, null)
 
+  section('NOTAS · una por ejercicio y por día')
+  const notaDe = async () => (await api('/api/gym').then(json)).sesiones.find(s => s.id === ses.id).items.find(i => i.id === itemSent.id).nota
+  eq('arranca sin nota', await notaDe(), null)
+  res = await api(`/api/gym/sesion-ejercicios/${itemSent.id}`, { method: 'PATCH', body: JSON.stringify({ nota: '  Rodillas afuera\nbajar lento  ' }) })
+  ok('guarda la nota', res.status === 200, `status ${res.status}`)
+  eq('recorta espacios y respeta el salto de línea', await notaDe(), 'Rodillas afuera\nbajar lento')
+  res = await api(`/api/gym/sesion-ejercicios/${itemSent.id}`, { method: 'PATCH', body: JSON.stringify({ nota: 'x'.repeat(501) }) })
+  ok('rechaza más de 500 caracteres', res.status === 400, `status ${res.status}`)
+  res = await api(`/api/gym/sesion-ejercicios/${itemSent.id}`, { method: 'PATCH', body: JSON.stringify({ nota: 42 }) })
+  ok('rechaza una nota que no es texto', res.status === 400, `status ${res.status}`)
+  await api(`/api/gym/sesion-ejercicios/${itemSent.id}`, { method: 'PATCH', body: JSON.stringify({ nota: '   ' }) })
+  eq('vacía la borra', await notaDe(), null)
+  await api(`/api/gym/sesion-ejercicios/${itemSent.id}`, { method: 'PATCH', body: JSON.stringify({ nota: 'Queda para el intruso' }) })
+
+  section('FERIADOS · cambios sobre el cálculo')
+  eq('arranca sin cambios', (await api('/api/gym').then(json)).feriados, [])
+  res = await api('/api/gym/feriados', { method: 'PUT', body: JSON.stringify({ fecha: '2026-05-01', nombre: 'Día del Trabajo', activo: false }) })
+  eq('desactiva uno nacional', (await res.json()).feriado, { fecha: '2026-05-01', nombre: 'Día del Trabajo', activo: false })
+  res = await api('/api/gym/feriados', { method: 'PUT', body: JSON.stringify({ fecha: '2026-09-24', nombre: 'Santa Cruz', activo: true }) })
+  ok('agrega uno propio', res.status === 200, `status ${res.status}`)
+  res = await api('/api/gym/feriados', { method: 'PUT', body: JSON.stringify({ fecha: '2026-09-24', nombre: 'Día de Santa Cruz', activo: true }) })
+  ok('la misma fecha se pisa, no se duplica', res.status === 200, `status ${res.status}`)
+  d = await api('/api/gym').then(json)
+  eq('quedan los dos', d.feriados.map(f => [f.fecha, f.nombre, f.activo]).sort(), [['2026-05-01', 'Día del Trabajo', false], ['2026-09-24', 'Día de Santa Cruz', true]])
+  for (const [nombre, body] of [
+    ['fecha inválida', { fecha: '2026-02-30', nombre: 'X', activo: true }],
+    ['sin nombre', { fecha: '2026-03-01', nombre: '  ', activo: true }],
+    ['nombre muy largo', { fecha: '2026-03-01', nombre: 'x'.repeat(61), activo: true }],
+    ['activo que no es booleano', { fecha: '2026-03-01', nombre: 'X', activo: 'si' }],
+  ]) {
+    res = await api('/api/gym/feriados', { method: 'PUT', body: JSON.stringify(body) })
+    ok(`rechaza ${nombre}`, res.status === 400, `status ${res.status}`)
+  }
+  res = await api('/api/gym/feriados?fecha=2026-05-01', { method: 'DELETE' })
+  ok('borrar el cambio vuelve al cálculo', res.status === 200, `status ${res.status}`)
+  eq('queda solo el propio', (await api('/api/gym').then(json)).feriados.map(f => f.fecha), ['2026-09-24'])
+
   section('OTRO USUARIO · no ve ni toca nada')
   d = await intruso('/api/gym').then(json)
+  eq('no ve feriados ajenos', d.feriados, [])
+  await intruso('/api/gym/feriados?fecha=2026-09-24', { method: 'DELETE' })
+  eq('no puede borrar un feriado ajeno', (await api('/api/gym').then(json)).feriados.length, 1)
+  res = await intruso(`/api/gym/sesion-ejercicios/${itemSent.id}`, { method: 'PATCH', body: JSON.stringify({ nota: 'Hackeado' }) })
+  ok('no puede escribir la nota ajena', res.status === 404, `status ${res.status}`)
+  eq('la nota sigue', await notaDe(), 'Queda para el intruso')
   eq('no ve ejercicios ajenos', d.ejercicios.length, 0)
   eq('no ve sesiones ajenas', d.sesiones.length, 0)
   res = await intruso('/api/gym/series', post({ sesionEjercicioId: itemSent.id, n: 9, reps: 1, peso: 1 }))
@@ -284,6 +327,8 @@ try {
     ['DELETE /api/gym/sesion-ejercicios/:id', `/api/gym/sesion-ejercicios/${itemSent.id}`, { method: 'DELETE' }],
     ['POST /api/gym/series', '/api/gym/series', post({})],
     ['DELETE /api/gym/series/:id', `/api/gym/series/${s1.id}`, { method: 'DELETE' }],
+    ['PUT /api/gym/feriados', '/api/gym/feriados', { method: 'PUT', body: '{}' }],
+    ['DELETE /api/gym/feriados', '/api/gym/feriados?fecha=2026-01-01', { method: 'DELETE' }],
   ]) {
     const r = await fetch(`${BASE}${path}`, { ...init, headers: { 'Content-Type': 'application/json' } })
     ok(`${nombre} → 401`, r.status === 401, `status ${r.status}`)

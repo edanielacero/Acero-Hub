@@ -4,7 +4,9 @@ import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react'
 import { createClient } from '@/lib/supabase'
-import type { ItemDelDia } from '@/lib/gym/calc'
+import type { Feriados, ItemDelDia } from '@/lib/gym/calc'
+import { hoy } from '@/lib/gym/fechas'
+import { aniosEntre, feriadosEfectivos, type AjusteFeriado } from '@/lib/gym/feriados'
 import type { Dia, DiaSemana, Ejercicio, Objetivo, RutinaItem, Serie, Sesion, SesionItem } from '@/lib/gym/types'
 
 /**
@@ -22,6 +24,12 @@ interface Gym {
   dias: Dia[]
   rutina: RutinaItem[]
   sesiones: Sesion[]
+  /** Feriados que cuentan como descanso: los de Bolivia más los cambios del usuario. */
+  feriados: Feriados
+  ajustesFeriados: AjusteFeriado[]
+  guardarFeriado: (a: AjusteFeriado) => Promise<Resultado<null>>
+  /** Vuelve una fecha al cálculo: deshace un feriado quitado o borra uno propio. */
+  borrarAjusteFeriado: (fecha: string) => Promise<Resultado<null>>
   recargar: () => Promise<void>
   nombreDe: (ejercicioId: string) => string
 
@@ -35,7 +43,7 @@ interface Gym {
   volverABase: (sesionId: string) => Promise<Resultado<null>>
   /** `posicion`: cuántos ejercicios van antes del nuevo (0 = al principio); sin ella, al final. */
   agregarASesion: (fecha: string, ejercicioId: string, obj: Objetivo, posicion?: number) => Promise<Resultado<SesionItem>>
-  cambiarItem: (fecha: string, item: ItemDelDia, cambios: Partial<Objetivo> & { ejercicioId?: string; conAnterior?: boolean }) => Promise<Resultado<SesionItem>>
+  cambiarItem: (fecha: string, item: ItemDelDia, cambios: Partial<Objetivo> & { ejercicioId?: string; conAnterior?: boolean; nota?: string | null }) => Promise<Resultado<SesionItem>>
   quitarItem: (fecha: string, item: ItemDelDia) => Promise<Resultado<null>>
   guardarSerie: (fecha: string, item: ItemDelDia, n: number, reps: number, peso: number | null) => Promise<Resultado<Serie>>
   borrarSerie: (serieId: string) => Promise<Resultado<null>>
@@ -95,26 +103,64 @@ export function GymProvider({ children }: { children: ReactNode }) {
   const [dias, setDias] = useState<Dia[]>([])
   const [rutina, setRutina] = useState<RutinaItem[]>([])
   const [sesiones, setSesiones] = useState<Sesion[]>([])
+  const [ajustesFeriados, setAjustesFeriados] = useState<AjusteFeriado[]>([])
 
-  const recargar = useCallback(async () => {
+  /** `silencioso`: refresco de fondo; si falla, se sigue mostrando lo que había. */
+  const traer = useCallback(async (silencioso: boolean) => {
     try {
       const res = await pedir('/api/gym')
-      if (!res.ok) { setEstado('error'); return }
+      if (!res.ok) { if (!silencioso) setEstado('error'); return }
       const j = await res.json()
       setEjercicios(j.ejercicios ?? [])
       setDias(j.dias ?? [])
       setRutina(j.rutina ?? [])
       setSesiones(j.sesiones ?? [])
+      setAjustesFeriados(j.feriados ?? [])
       setEstado('listo')
     } catch {
-      setEstado('error')
+      if (!silencioso) setEstado('error')
     }
   }, [])
+  const recargar = useCallback(() => traer(false), [traer])
 
   useEffect(() => { void recargar() }, [recargar])
 
+  // Al volver a la app (desbloquear el teléfono, cambiar de pestaña) se trae
+  // de nuevo lo de la base: si cambió desde otro dispositivo, no queda una
+  // pantalla vieja. Como mucho una vez cada 30 segundos.
+  useEffect(() => {
+    let ultima = Date.now()
+    const alVolver = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - ultima < 30_000) return
+      ultima = Date.now()
+      void traer(true)
+    }
+    document.addEventListener('visibilitychange', alVolver)
+    return () => document.removeEventListener('visibilitychange', alVolver)
+  }, [traer])
+
   const nombres = useMemo(() => new Map(ejercicios.map(e => [e.id, e.nombre])), [ejercicios])
   const nombreDe = useCallback((id: string) => nombres.get(id) ?? '—', [nombres])
+
+  // ── Feriados ──
+  const primera = sesiones.length ? sesiones[sesiones.length - 1].fecha : null
+  const feriados = useMemo(
+    () => feriadosEfectivos(aniosEntre(primera, hoy()), ajustesFeriados),
+    [primera, ajustesFeriados],
+  )
+
+  const guardarFeriado = useCallback(async (a: AjusteFeriado) => {
+    const r = await mutar('/api/gym/feriados', enviar('PUT', a), j => j.feriado as AjusteFeriado)
+    if (!r.ok) return r
+    setAjustesFeriados(prev => [...prev.filter(x => x.fecha !== a.fecha), r.valor].sort((x, y) => x.fecha.localeCompare(y.fecha)))
+    return { ok: true, valor: null } as const
+  }, [])
+
+  const borrarAjusteFeriado = useCallback(async (fecha: string) => {
+    const r = await mutar<null>(`/api/gym/feriados?fecha=${fecha}`, enviar('DELETE'), () => null)
+    if (r.ok) setAjustesFeriados(prev => prev.filter(x => x.fecha !== fecha))
+    return r
+  }, [])
 
   // ── Catálogo ──
   const ponerEjercicio = (e: Ejercicio) =>
@@ -216,7 +262,7 @@ export function GymProvider({ children }: { children: ReactNode }) {
   const cambiarItem = useCallback(async (
     fecha: string,
     item: ItemDelDia,
-    cambios: Partial<Objetivo> & { ejercicioId?: string; conAnterior?: boolean },
+    cambios: Partial<Objetivo> & { ejercicioId?: string; conAnterior?: boolean; nota?: string | null },
   ) => {
     const id = await resolverItem(fecha, item)
     if (!id.ok) return id
@@ -270,7 +316,8 @@ export function GymProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider value={{
-      estado, ejercicios, dias, rutina, sesiones, recargar, nombreDe,
+      estado, ejercicios, dias, rutina, sesiones, feriados, ajustesFeriados, guardarFeriado, borrarAjusteFeriado,
+      recargar, nombreDe,
       crearEjercicio, renombrarEjercicio, guardarDia,
       resolverItem, iniciarSesion, volverABase, agregarASesion, cambiarItem, quitarItem,
       guardarSerie, borrarSerie,

@@ -54,6 +54,8 @@ export interface SesionItem extends Objetivo, Enlace {
   ejercicioId: string
   orden: number
   rutinaItemId: string | null
+  /** Nota de ese día en este ejercicio. */
+  nota: string | null
   series_: Serie[]
 }
 

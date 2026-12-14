@@ -1,3 +1,4 @@
+import type { AjusteFeriado } from './feriados'
 import type { Dia, DiaSemana, Ejercicio, RutinaItem, Serie, Sesion, SesionItem } from './types'
 
 export const EJ_COLS = 'id, nombre, grupo'
@@ -5,7 +6,8 @@ export const DIA_COLS = 'dia, nombre, descanso'
 export const RUTINA_COLS = 'id, dia, ejercicio_id, orden, series, reps_min, reps_max, con_anterior'
 export const SERIE_COLS = 'id, n, reps, peso'
 export const ITEM_COLS =
-  `id, ejercicio_id, orden, series, reps_min, reps_max, rutina_item_id, con_anterior, gym_series(${SERIE_COLS})`
+  `id, ejercicio_id, orden, series, reps_min, reps_max, rutina_item_id, con_anterior, nota, gym_series(${SERIE_COLS})`
+export const FERIADO_COLS = 'fecha, nombre, activo'
 export const SESION_COLS = `id, fecha, nombre, nota, gym_sesion_ejercicios(${ITEM_COLS})`
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -50,6 +52,7 @@ export const mapItem = (r: Row): SesionItem => ({
   repsMax: r.reps_max === null ? null : Number(r.reps_max),
   rutinaItemId: r.rutina_item_id ?? null,
   conAnterior: Boolean(r.con_anterior),
+  nota: r.nota ?? null,
   series_: ((r.gym_series ?? []) as Row[]).map(mapSerie).sort((a, b) => a.n - b.n),
 })
 
@@ -59,4 +62,10 @@ export const mapSesion = (r: Row): Sesion => ({
   nombre: r.nombre ?? '',
   nota: r.nota ?? null,
   items: ((r.gym_sesion_ejercicios ?? []) as Row[]).map(mapItem).sort((a, b) => a.orden - b.orden),
+})
+
+export const mapFeriado = (r: Row): AjusteFeriado => ({
+  fecha: r.fecha,
+  nombre: r.nombre ?? '',
+  activo: Boolean(r.activo),
 })

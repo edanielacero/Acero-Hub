@@ -4,8 +4,8 @@ import { ITEM_COLS, mapItem } from '@/lib/gym/load'
 import { objetivo } from '@/lib/gym/validar'
 
 /**
- * Cambiar un ejercicio de la sesión: reemplazarlo por otro, o ajustar su
- * objetivo. Solo para esta fecha.
+ * Cambiar un ejercicio de la sesión: reemplazarlo por otro, ajustar su
+ * objetivo o escribirle la nota del día. Solo para esta fecha.
  *
  * Al reemplazarlo, las series ya registradas pasan al ejercicio nuevo: el caso
  * real es "anoté en el que no era", no "hice dos ejercicios en la misma fila".
@@ -33,6 +33,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (body?.conAnterior !== undefined) {
     if (typeof body.conAnterior !== 'boolean') return NextResponse.json({ error: 'Valor inválido' }, { status: 400 })
     cambios.con_anterior = body.conAnterior
+  }
+  // La nota del día. Vacía la borra. Se respetan los saltos de línea.
+  if (body?.nota !== undefined) {
+    if (body.nota !== null && typeof body.nota !== 'string') return NextResponse.json({ error: 'Nota inválida' }, { status: 400 })
+    const nota = typeof body.nota === 'string' ? body.nota.trim() : ''
+    if (nota.length > 500) return NextResponse.json({ error: 'La nota puede tener hasta 500 caracteres' }, { status: 400 })
+    cambios.nota = nota || null
   }
   if (!Object.keys(cambios).length) return NextResponse.json({ error: 'Nada que cambiar' }, { status: 400 })
 

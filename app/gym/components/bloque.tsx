@@ -1,23 +1,22 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { nombreGrupo, objetivoTexto, precarga, ultimaVez, type ItemDelDia, type UltimaVez } from '@/lib/gym/calc'
+import { nombreGrupo, notaAnterior, objetivoTexto, precarga, ultimaVez, type ItemDelDia, type UltimaVez } from '@/lib/gym/calc'
 import { corta } from '@/lib/gym/fechas'
 import { kg, leerDecimal, limpiarDecimal, limpiarEntero, num, pesoACampo } from '@/lib/gym/numero'
 import type { Serie, Sesion } from '@/lib/gym/types'
 import { useGym } from './data'
 import {
-  IcoAjustar, IcoBasura, IcoCambiar, IcoCheck, IcoChevron, IcoFlechaDer, IcoLapiz,
-  IcoNombre, IcoPesa, IcoReps, IcoSaltar, IcoSeparar, IcoSeries, IcoUnir, MapaMuscular,
+  IcoBasura, IcoCandado, IcoCheck, IcoChevron, IcoFlechaDer, IcoLapiz,
+  IcoNota, IcoPesa, IcoReps, IcoSaltar, IcoSeries, IcoUnir, MapaMuscular,
 } from './iconos'
-import { EditorObjetivo, SelectorEjercicio } from './selector'
+import { MenuEjercicio } from './menu-ejercicio'
 import { Aviso, Check, Hoja, Opcion, Trofeo } from './ui'
 
 // ── Un bloque del día: un ejercicio suelto, o una biserie / triserie ─────────
 
 type Borrador = { peso: string; reps: string }
 type Marca = { peso: number; reps: number }
-type TipoMenu = 'menu' | 'cambiar' | 'objetivo' | 'renombrar' | 'quitar'
 
 const gana = (a: Marca, b: Marca) => a.peso > b.peso || (a.peso === b.peso && a.reps > b.reps)
 const letra = (k: number) => String.fromCharCode(65 + k)
@@ -54,8 +53,13 @@ const mejorDe = (series_: Serie[]) =>
  *
  * "Siguiente" no deja series colgando sin preguntar: si faltan, ofrece dejar
  * el ejercicio en las que se hicieron (solo para ese día) o saltarlo.
+ *
+ * Durante el entreno, los que vienen después del actual van con candado: se
+ * desbloquean al terminar el actual. En `revision` (el resumen de un día ya
+ * terminado) se abren todos para corregir, y abajo hay "Cerrar" en vez de
+ * "Siguiente".
  */
-export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, saltado, siguiente, onAbrir, onCerrar, onSiguiente, onSaltar }: {
+export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, saltado, bloqueado = false, revision = false, siguiente, onAbrir, onCerrar, onSiguiente, onSaltar }: {
   fecha: string
   items: ItemDelDia[]
   hayAnterior: boolean
@@ -63,6 +67,8 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
   total: number
   abierto: boolean
   saltado: boolean
+  bloqueado?: boolean
+  revision?: boolean
   /** Nombre de lo que sigue, o null si este es el último pendiente. */
   siguiente: string | null
   onAbrir: () => void
@@ -70,7 +76,7 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
   onSiguiente: () => void
   onSaltar: () => void
 }) {
-  const { sesiones, ejercicios, nombreDe, guardarSerie, borrarSerie, cambiarItem, quitarItem, renombrarEjercicio } = useGym()
+  const { sesiones, ejercicios, nombreDe, guardarSerie, borrarSerie, cambiarItem, quitarItem } = useGym()
   const grupo = items.length > 1
   const grupoDe = (id: string) => ejercicios.find(e => e.id === id)?.grupo ?? null
 
@@ -81,21 +87,28 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
     items.map(i => [i.key, techoAntes(i.ejercicioId, fecha, sesiones)]),
   ), [items, fecha, sesiones])
 
-  const [extra, setExtra] = useState(0)
+  const notasPrevias = useMemo(() => new Map(
+    items.map(i => [i.key, notaAnterior(i.ejercicioId, fecha, sesiones)]),
+  ), [items, fecha, sesiones])
+
   const [borradores, setBorradores] = useState<Record<string, Borrador>>({})
   const [ocupadas, setOcupadas] = useState<Set<string>>(new Set())
   const [error, setError] = useState<string | null>(null)
-  const [menu, setMenu] = useState<{ tipo: TipoMenu; key: string } | null>(null)
-  const [nuevoNombre, setNuevoNombre] = useState('')
+  /** El ejercicio con el menú del lápiz abierto. */
+  const [menu, setMenu] = useState<string | null>(null)
+  /** El ejercicio cuya nota se está escribiendo, y lo escrito. */
+  const [notando, setNotando] = useState<{ key: string; texto: string } | null>(null)
+  const [guardandoNota, setGuardandoNota] = useState(false)
   const [pregunta, setPregunta] = useState<'dejar' | 'saltar' | null>(null)
   const [dejando, setDejando] = useState(false)
 
   const id = (item: ItemDelDia, k: number) => `${item.key}:${k}`
   const hecha = (item: ItemDelDia, k: number) => item.series_.find(s => s.n === k)
   const maxN = (item: ItemDelDia) => item.series_.reduce((m, s) => Math.max(m, s.n), 0)
-  const filasDe = (item: ItemDelDia) => Math.max(item.series + extra, maxN(item), 1)
+  // Una serie de más se agrega desde el lápiz ("Ajustar series y reps"), no con
+  // un botón en la tarjeta: así el objetivo del día y las filas siempre coinciden.
+  const filasDe = (item: ItemDelDia) => Math.max(item.series, maxN(item), 1)
   const rondas = Math.max(...items.map(filasDe))
-  const puedeQuitarFila = extra > 0 && items.every(i => filasDe(i) > maxN(i))
 
   const completo = items.every(i => hechas(i) >= i.series)
   const hechasB = Math.max(...items.map(hechas))
@@ -168,21 +181,16 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
     return item.series_.every(x => x.n >= s.n || gana(esta, { peso: x.peso ?? 0, reps: x.reps }))
   }
 
-  const cerrarMenu = () => setMenu(null)
-  const enMenu = menu ? items.find(i => i.key === menu.key) ?? null : null
-  const kMenu = enMenu ? items.indexOf(enMenu) : -1
-  const nombreMenu = enMenu ? nombreDe(enMenu.ejercicioId) : ''
+  const enMenu = menu ? items.find(i => i.key === menu) ?? null : null
+  const enNota = notando ? items.find(i => i.key === notando.key) ?? null : null
 
-  async function quitar(item: ItemDelDia) {
-    const r = await quitarItem(fecha, item)
-    cerrarMenu()
-    if (!r.ok) setError(r.error)
-  }
-
-  async function unir(item: ItemDelDia, si: boolean) {
-    const r = await cambiarItem(fecha, item, { conAnterior: si })
-    cerrarMenu()
-    if (!r.ok) setError(r.error)
+  const guardarNota = async (texto: string) => {
+    if (!enNota) return
+    setGuardandoNota(true)
+    const r = await cambiarItem(fecha, enNota, { nota: texto.trim() || null })
+    setGuardandoNota(false)
+    if (!r.ok) { setError(r.error); return }
+    setNotando(null)
   }
 
   /** "Siguiente": directo si está completo; si no, pregunta. */
@@ -237,8 +245,11 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
     return (
       <button
         onClick={onAbrir}
-        aria-label={`${nombres.join(' + ')}: ${completo ? 'hecho' : saltado ? 'saltado' : 'pendiente'}. Abrir`}
-        className={`gym-card flex w-full items-center gap-3 px-3.5 py-3 text-left active:opacity-70 ${saltado && !completo ? 'opacity-70' : ''}`}
+        disabled={bloqueado}
+        aria-label={bloqueado
+          ? `${nombres.join(' + ')}: bloqueado. Se desbloquea al terminar el ejercicio actual`
+          : `${nombres.join(' + ')}: ${completo ? 'hecho' : saltado ? 'saltado' : 'pendiente'}. Abrir`}
+        className={`gym-card flex w-full items-center gap-3 px-3.5 py-3 text-left ${bloqueado ? 'gym-bloqueado' : 'active:opacity-70'} ${saltado && !completo ? 'opacity-70' : ''}`}
       >
         <Estado completo={completo} saltado={saltado} numero={numero} parcial={hechasB > 0} />
         <span className="grid h-12 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-[var(--gym-fondo)]">
@@ -249,7 +260,9 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
           <span className={`block truncate text-[16px] font-semibold ${completo ? 'text-[var(--gym-tinta-2)]' : ''}`}>{nombres.join(' + ')}</span>
           <span className="block truncate text-[13px] text-[var(--gym-tinta-3)]">{sub}</span>
         </span>
-        <IcoChevron size={18} className="shrink-0 text-[var(--gym-tinta-3)]" />
+        {bloqueado
+          ? <IcoCandado size={18} className="shrink-0 text-[var(--gym-tinta-3)]" />
+          : <IcoChevron size={18} className="shrink-0 text-[var(--gym-tinta-3)]" />}
       </button>
     )
   }
@@ -273,7 +286,7 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
     const ant = previos.get(item.key)?.series_.find(x => x.n === k)
     const sug = sugerido(item, k)
     return (
-      <div key={id(item, k)} className={`grid grid-cols-[30px_62px_1fr_1fr_46px] items-center gap-1.5 py-1 ${s ? 'gym-fila-hecha' : ''}`}>
+      <div key={id(item, k)} className={`gym-fila grid grid-cols-[30px_62px_1fr_1fr_48px] items-center gap-1.5 py-1 ${s ? 'gym-fila-hecha' : ''}`}>
         <span className="relative text-center text-[15px] font-semibold text-[var(--gym-tinta-3)]">
           {grupo ? `${letra(kItem)}${k}` : k}
           {record && <Trofeo size={14} className="gym-golpe absolute -right-1.5 -top-2.5" />}
@@ -305,13 +318,16 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
           onBlur={() => alSalir(item, k)}
           onFocus={e => e.target.select()}
         />
+        {/* Un círculo por serie: punteado con el check en gris mientras falta
+            (azul en la que toca), y lleno en azul al marcarla. Hecha, se pinta
+            de azul la fila entera: se ve de lejos qué series ya van. */}
         <button
           aria-label={s ? `Desmarcar ${etiqueta}` : `Marcar ${etiqueta} como hecha`}
           aria-pressed={Boolean(s)}
           className={`gym-casilla ${!s && id(item, k) === proxima ? 'gym-casilla-proxima' : ''} ${ocupadas.has(id(item, k)) ? 'opacity-50' : ''}`}
           onClick={() => void alternar(item, k)}
         >
-          <Check />
+          <span className="gym-casilla-circulo"><Check /></span>
         </button>
       </div>
     )
@@ -340,7 +356,7 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
         <button
           aria-label={`Editar ${nombre}`}
           className="-mr-1.5 grid h-10 w-10 shrink-0 place-items-center self-start rounded-xl text-[var(--gym-tinta-3)] active:bg-[var(--gym-gris)]"
-          onClick={() => setMenu({ tipo: 'menu', key: item.key })}
+          onClick={() => setMenu(item.key)}
         >
           <IcoLapiz size={19} />
         </button>
@@ -370,12 +386,12 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
 
       {/* La tabla */}
       <div className="mt-4 px-4">
-        <div className="grid grid-cols-[30px_62px_1fr_1fr_46px] items-end gap-1.5 pb-1 text-[12px] text-[var(--gym-tinta-3)]">
+        <div className="grid grid-cols-[30px_62px_1fr_1fr_48px] items-end gap-1.5 pb-1 text-[12px] text-[var(--gym-tinta-3)]">
           <span className="text-center">{grupo ? '' : 'Serie'}</span>
           <span className="text-center">Última vez</span>
           <span className="flex items-center justify-center gap-1"><IcoPesa size={13} /> kg</span>
           <span className="flex items-center justify-center gap-1"><IcoReps size={13} /> Reps</span>
-          <span className="text-center">Hecha</span>
+          <span />
         </div>
 
         {grupo
@@ -386,24 +402,44 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
           ))
           : Array.from({ length: filasDe(items[0]) }, (_, r) => fila(items[0], r + 1))}
 
-        <div className="flex items-center gap-5">
-          <button className="gym-enlace py-2.5 text-[14px]" onClick={() => setExtra(x => x + 1)}>{grupo ? '+ Ronda' : '+ Serie'}</button>
-          {puedeQuitarFila && (
-            <button className="gym-enlace py-2.5 text-[14px] text-[var(--gym-tinta-3)]" onClick={() => setExtra(x => x - 1)}>
-              {grupo ? 'Quitar ronda' : 'Quitar fila'}
-            </button>
-          )}
+        {/* Notas del día: la de hoy, o la última en gris para recordar. */}
+        <div className="mt-3 space-y-2">
+          {items.map((item, k) => {
+            const previa = notasPrevias.get(item.key)
+            return (
+              <button
+                key={item.key}
+                onClick={() => setNotando({ key: item.key, texto: item.nota ?? '' })}
+                aria-label={item.nota ? `Editar nota de ${nombres[k]}` : `Agregar nota a ${nombres[k]}`}
+                className="flex w-full items-start gap-2.5 rounded-xl bg-[var(--gym-fondo)] px-3 py-2.5 text-left active:opacity-70"
+              >
+                <IcoNota size={17} className={`mt-px shrink-0 ${item.nota ? 'text-[var(--gym-azul)]' : 'text-[var(--gym-tinta-3)]'}`} />
+                <span className="min-w-0 flex-1 text-[14px] leading-snug">
+                  {grupo && <b className="mr-1.5 text-[var(--gym-azul)]">{letra(k)}</b>}
+                  {item.nota
+                    ? <span className="whitespace-pre-line text-[var(--gym-tinta)]">{item.nota}</span>
+                    : previa
+                      ? <span className="text-[var(--gym-tinta-3)]">Nota anterior: <span className="whitespace-pre-line">{previa.nota}</span></span>
+                      : <span className="text-[var(--gym-tinta-3)]">Agregar nota</span>}
+                </span>
+              </button>
+            )
+          })}
         </div>
         <Aviso texto={error} />
       </div>
 
       {/* Seguir */}
       <div className="px-4 pb-4 pt-1">
+        {revision ? (
+          <button className="gym-btn gym-btn-suave w-full" onClick={onCerrar}>Cerrar</button>
+        ) : (
         <button className={`gym-btn w-full ${completo ? 'gym-btn-azul' : 'gym-btn-suave'}`} onClick={pedirSiguiente}>
           {siguiente
             ? <><span className="min-w-0 truncate">Siguiente: {siguiente}</span> <IcoFlechaDer size={18} className="shrink-0" /></>
             : <><IcoCheck size={18} /> Listo</>}
         </button>
+        )}
       </div>
 
       {/* ── ¿Dejarlo en las series que lleva? ── */}
@@ -442,92 +478,40 @@ export function Bloque({ fecha, items, hayAnterior, numero, total, abierto, salt
         <button className="gym-btn gym-btn-suave mt-3 w-full" onClick={() => setPregunta(null)}>Volver</button>
       </Hoja>
 
-      {/* ── Opciones de un ejercicio. Todas, salvo renombrar, valen solo para este día. ── */}
-      <Hoja abierta={menu?.tipo === 'menu'} onCerrar={cerrarMenu} titulo={nombreMenu}>
-        <p className="pb-1 text-[14px] text-[var(--gym-tinta-3)]">Los cambios valen solo para el {corta(fecha)}.</p>
-        <Opcion icono={<IcoCambiar size={20} />} descripcion="Otra máquina o variante, solo por hoy." onClick={() => menu && setMenu({ ...menu, tipo: 'cambiar' })}>
-          Cambiar por otro ejercicio
-        </Opcion>
-        {enMenu && (
-          <Opcion icono={<IcoAjustar size={20} />} descripcion="Cuántas series y repeticiones toca hoy." detalle={objetivoTexto(enMenu)} onClick={() => menu && setMenu({ ...menu, tipo: 'objetivo' })}>
-            Ajustar series y reps
-          </Opcion>
-        )}
-        {enMenu && kMenu > 0 && (
-          <Opcion icono={<IcoSeparar size={20} />} descripcion="Se hace aparte, con su propio descanso." onClick={() => void unir(enMenu, false)}>
-            Separar de la {nombreGrupo(items.length).toLowerCase()}
-          </Opcion>
-        )}
-        {enMenu && kMenu === 0 && hayAnterior && (
-          <Opcion icono={<IcoUnir size={20} />} descripcion="Hacerlo seguido del de arriba, como biserie." onClick={() => void unir(enMenu, true)}>
-            Unir con el ejercicio de arriba
-          </Opcion>
-        )}
-        <Opcion icono={<IcoNombre size={20} />} descripcion="Cambia el nombre en la rutina y en el historial." onClick={() => { setNuevoNombre(nombreMenu); if (menu) setMenu({ ...menu, tipo: 'renombrar' }) }}>
-          Renombrar
-        </Opcion>
-        {enMenu && (
-          <Opcion peligro icono={<IcoBasura size={20} />} descripcion="Solo de hoy. Tu rutina base no cambia." onClick={() => (enMenu.series_.length ? setMenu({ tipo: 'quitar', key: enMenu.key }) : void quitar(enMenu))}>
-            Quitar de este día
-          </Opcion>
-        )}
-      </Hoja>
+      {/* ── Opciones del lápiz ── */}
+      {enMenu && (
+        <MenuEjercicio
+          key={enMenu.key}
+          fecha={fecha}
+          item={enMenu}
+          bloque={items}
+          hayAnterior={hayAnterior}
+          onCerrar={() => setMenu(null)}
+          onError={setError}
+        />
+      )}
 
-      <SelectorEjercicio
-        abierta={menu?.tipo === 'cambiar'}
-        titulo="Cambiar por"
-        onCerrar={cerrarMenu}
-        onElegir={async e => {
-          if (!enMenu) return
-          const r = await cambiarItem(fecha, enMenu, { ejercicioId: e.id })
-          if (!r.ok) setError(r.error)
-          cerrarMenu()
-        }}
-      />
-
-      <EditorObjetivo
-        abierta={menu?.tipo === 'objetivo' && Boolean(enMenu)}
-        titulo="Series y reps"
-        nota={`Solo para el ${corta(fecha)}. La rutina base sigue igual.`}
-        inicial={enMenu ?? items[0]}
-        onCerrar={cerrarMenu}
-        onGuardar={async o => {
-          if (!enMenu) return null
-          const r = await cambiarItem(fecha, enMenu, o)
-          if (!r.ok) return r.error
-          cerrarMenu()
-          return null
-        }}
-      />
-
-      <Hoja abierta={menu?.tipo === 'renombrar'} onCerrar={cerrarMenu} titulo="Renombrar">
-        <p className="pb-3 text-[14px] text-[var(--gym-tinta-3)]">Cambia el nombre en la rutina y en todo el historial.</p>
-        <input
+      {/* ── La nota del día ── */}
+      <Hoja abierta={Boolean(notando && enNota)} onCerrar={() => setNotando(null)} titulo="Nota">
+        <p className="pb-3 text-[14px] text-[var(--gym-tinta-3)]">
+          {enNota ? nombreDe(enNota.ejercicioId) : ''} · del {corta(fecha)}. La próxima vez que lo hagas la vas a ver en gris.
+        </p>
+        <textarea
           autoFocus
-          className="gym-campo gym-campo-texto"
-          value={nuevoNombre}
-          maxLength={80}
-          onChange={e => setNuevoNombre(e.target.value)}
+          rows={4}
+          maxLength={500}
+          className="gym-campo gym-campo-texto gym-nota"
+          placeholder={(enNota && notasPrevias.get(enNota.key)?.nota) || 'Cómo te fue, qué ajustar la próxima vez…'}
+          value={notando?.texto ?? ''}
+          onChange={e => setNotando(n => (n ? { ...n, texto: e.target.value } : n))}
         />
         <Aviso texto={error} />
-        <button
-          className="gym-btn gym-btn-azul mt-5 w-full"
-          disabled={!nuevoNombre.trim()}
-          onClick={async () => {
-            if (!enMenu) return
-            const r = await renombrarEjercicio(enMenu.ejercicioId, nuevoNombre)
-            if (!r.ok) { setError(r.error); return }
-            setError(null)
-            cerrarMenu()
-          }}
-        >Guardar nombre</button>
-      </Hoja>
-
-      <Hoja abierta={menu?.tipo === 'quitar'} onCerrar={cerrarMenu} titulo="Quitar de este día">
-        <p className="text-[15px] leading-relaxed text-[var(--gym-tinta-2)]">
-          Se borran las <b className="text-[var(--gym-rojo)]">{enMenu?.series_.length ?? 0} series</b> que registraste de {nombreMenu.toLowerCase()} el {corta(fecha)}.
-        </p>
-        <button className="gym-btn gym-btn-rojo mt-6 w-full" onClick={() => enMenu && void quitar(enMenu)}>Quitar y borrar series</button>
+        <button className="gym-btn gym-btn-azul mt-4 w-full" disabled={guardandoNota} onClick={() => notando && void guardarNota(notando.texto)}>
+          {guardandoNota ? 'Guardando…' : 'Guardar nota'}
+        </button>
+        {enNota?.nota && (
+          <button className="gym-btn gym-btn-suave mt-2 w-full" disabled={guardandoNota} onClick={() => void guardarNota('')}>Borrar nota</button>
+        )}
       </Hoja>
     </section>
   )

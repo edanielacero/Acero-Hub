@@ -1,14 +1,17 @@
 'use client'
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { agrupar, nivelRacha, racha, vistaDelDia, type ItemDelDia } from '@/lib/gym/calc'
-import { DIAS, corta, hoy, larga, sumarDias } from '@/lib/gym/fechas'
+import { agrupar, nivelRacha, nombreGrupo, objetivoTexto, racha, semanaDeRacha, vistaDelDia, type ItemDelDia } from '@/lib/gym/calc'
+import { DIAS, aFecha, corta, hoy, mesLargo, sumarDias } from '@/lib/gym/fechas'
 import { fecha as validarFecha } from '@/lib/gym/validar'
 import type { Ejercicio } from '@/lib/gym/types'
 import { useGym } from '../components/data'
 import { Bloque } from '../components/bloque'
-import { IcoBandera, IcoCalendario, IcoDeshacer, IcoMas, IcoSeguir, IcoSeries } from '../components/iconos'
-import { Mascota } from '../components/racha'
+import {
+  IcoBandera, IcoCheck, IcoDeshacer, IcoLapiz, IcoMas, IcoSeguir, IcoSeries, MapaMuscular,
+} from '../components/iconos'
+import { MenuEjercicio } from '../components/menu-ejercicio'
+import { Chispita, Llama, Mascota } from '../components/racha'
 import { SelectorEjercicio } from '../components/selector'
 import { Aviso, Cuerpo, Flecha, Hero, Hoja, Opcion, Pagina } from '../components/ui'
 import { GymLink, useGymRouter } from '../router'
@@ -17,13 +20,22 @@ import { GymLink, useGymRouter } from '../router'
 const OBJ_NUEVO = { series: 3, repsMin: 10, repsMax: null }
 
 /**
- * Entrenar: el día entero en una lista. El ejercicio en curso va abierto, con
- * su tabla para anotar; los demás, cerrados con su estado (hecho, saltado,
- * pendiente), y se puede abrir cualquiera: en el gimnasio la máquina que toca
- * no siempre está libre.
+ * Entrenar, en pasos:
  *
- * Cada fecha monta su propio <Entreno>: lo saltado, lo terminado y el
- * ejercicio abierto se resuelven de cero al cambiar de día.
+ *   portada  → Chispa, la racha y un botón ENTRENAR. Nada de la rutina todavía.
+ *   previa   → el resumen de la rutina del día, con "Editar rutina de hoy" y "Empezar".
+ *   edicion  → cambiar, ajustar, agregar o quitar ejercicios, solo para ese día.
+ *   curso    → el entreno: se abre el ejercicio actual y los ya hechos; los que
+ *              vienen van con candado hasta terminar el actual. "Terminar
+ *              entrenamiento" se habilita recién con todo completo.
+ *   fin      → solo Chispa y "Ver resumen de hoy".
+ *   resumen  → lo que se entrenó, con todo abierto para corregir.
+ *
+ * Otros días no tienen portada: uno pasado con series va directo al resumen, y
+ * uno sin entrenar (o futuro) a la previa.
+ *
+ * Cada fecha monta su propio <Entreno>: el paso, lo saltado y el ejercicio
+ * abierto se resuelven de cero al cambiar de día.
  */
 export function EntrenarScreen() {
   const { query } = useGymRouter()
@@ -31,33 +43,47 @@ export function EntrenarScreen() {
   return <Entreno key={fecha} fecha={fecha} />
 }
 
-// ── Lo saltado y lo terminado ────────────────────────────────────────────────
+// ── Cómo se va recorriendo el día ────────────────────────────────────────────
 //
 // Vive en este teléfono y no en la base: es cómo se recorre el día, no un dato
-// del entrenamiento. Si se pierde, lo peor que pasa es volver a ver abierto un
-// ejercicio que se había saltado.
+// del entrenamiento. Si se pierde, lo peor que pasa es volver a la portada de
+// un día que ya se había empezado (y con la primera serie anotada, ni eso).
+//
+// Anota de qué sesión es (`sesion`: su id, o null si se empezó antes de que
+// existiera). La base puede cambiar sin que el teléfono se entere (se borró la
+// sesión, se volvió a la base, se tocó desde otro dispositivo): si la sesión
+// anotada ya no es la del día, el registro no vale y se vuelve a la portada.
 
-type Registro = { saltados: string[]; terminado: boolean }
-const VACIO: Registro = { saltados: [], terminado: false }
+type Registro = { saltados: string[]; empezado: boolean; terminado: boolean; sesion?: string | null }
+const VACIO: Registro = { saltados: [], empezado: false, terminado: false }
 const PREFIJO = 'gym-entreno:'
 
 function leer(fecha: string): Registro {
   try {
     const v = JSON.parse(localStorage.getItem(PREFIJO + fecha) ?? 'null')
     if (v && Array.isArray(v.saltados)) {
-      return { saltados: v.saltados.filter((x: unknown) => typeof x === 'string'), terminado: v.terminado === true }
+      return {
+        saltados: v.saltados.filter((x: unknown) => typeof x === 'string'),
+        empezado: v.empezado === true,
+        terminado: v.terminado === true,
+        // Sin el campo (registros de antes de anotarlo) queda undefined.
+        sesion: typeof v.sesion === 'string' || v.sesion === null ? v.sesion : undefined,
+      }
     }
   } catch { /* localStorage bloqueado o JSON roto: se arranca limpio */ }
   return VACIO
 }
 
-function useRegistro(fecha: string) {
-  const [reg, setReg] = useState<Registro>(() => (typeof window === 'undefined' ? VACIO : leer(fecha)))
+const vacio = (r: Registro) => !r.saltados.length && !r.empezado && !r.terminado
+
+/** `sesion`: el id de la sesión de ese día en la base, o null si no hay. */
+function useRegistro(fecha: string, sesion: string | null) {
+  const [guardado, setReg] = useState<Registro>(() => (typeof window === 'undefined' ? VACIO : leer(fecha)))
 
   const guardar = (r: Registro) => {
     setReg(r)
     try {
-      if (!r.saltados.length && !r.terminado) localStorage.removeItem(PREFIJO + fecha)
+      if (vacio(r)) localStorage.removeItem(PREFIJO + fecha)
       else localStorage.setItem(PREFIJO + fecha, JSON.stringify(r))
       // Lo de hace más de dos meses ya no se va a mirar.
       const corte = PREFIJO + sumarDias(hoy(), -60)
@@ -68,57 +94,97 @@ function useRegistro(fecha: string) {
     } catch { /* sin almacenamiento: queda en memoria hasta cambiar de día */ }
   }
 
+  // Huérfano: era de una sesión que ya no está, o es de antes de anotar la
+  // sesión y hoy no hay ninguna. Si se empezó sin sesión y después apareció
+  // (la primera serie la crea), se la adopta.
+  const huerfano = !vacio(guardado) && (
+    guardado.sesion === undefined ? sesion === null : guardado.sesion !== null && guardado.sesion !== sesion
+  )
+  const adoptar = !vacio(guardado) && !huerfano && guardado.sesion !== sesion
+  useEffect(() => {
+    if (huerfano) guardar(VACIO)
+    else if (adoptar) guardar({ ...guardado, sesion })
+  }, [huerfano, adoptar]) // eslint-disable-line react-hooks/exhaustive-deps
+  const reg = huerfano ? VACIO : guardado
+
   return {
-    saltados: reg.saltados,
-    terminado: reg.terminado,
-    saltar: (key: string) => guardar({ ...reg, saltados: [...new Set([...reg.saltados, key])] }),
-    terminar: () => guardar({ ...reg, terminado: true }),
-    reanudar: () => guardar({ ...reg, terminado: false }),
+    ...reg,
+    saltar: (key: string) => guardar({ ...reg, sesion, saltados: [...new Set([...reg.saltados, key])] }),
+    empezar: () => guardar({ ...reg, sesion, empezado: true }),
+    terminar: () => guardar({ ...reg, sesion, empezado: true, terminado: true }),
     limpiar: () => guardar(VACIO),
   }
 }
 
 // ── La pantalla ──────────────────────────────────────────────────────────────
 
+type Paso = 'portada' | 'previa' | 'edicion' | 'curso' | 'fin' | 'resumen'
+
 const completo = (b: ItemDelDia[]) => b.every(i => i.series_.length >= i.series)
+const letra = (k: number) => String.fromCharCode(65 + k)
 const ARRIBA = '__arriba__'
 const HUECO = '__hueco__'
+const TERMINAR = '__terminar__'
 
 function Entreno({ fecha }: { fecha: string }) {
   const { navigate } = useGymRouter()
-  const { sesiones, rutina, dias, nombreDe, volverABase, agregarASesion } = useGym()
-  const reg = useRegistro(fecha)
-
+  const { sesiones, rutina, dias, feriados, ejercicios, nombreDe, volverABase, agregarASesion } = useGym()
   const hoyF = hoy()
   const esHoy = fecha === hoyF
-  const vista = useMemo(() => vistaDelDia(fecha, sesiones, rutina, dias), [fecha, sesiones, rutina, dias])
+  const vista = useMemo(() => vistaDelDia(fecha, sesiones, rutina, dias, feriados), [fecha, sesiones, rutina, dias, feriados])
+  const reg = useRegistro(fecha, vista.sesion?.id ?? null)
   const bloques = useMemo(() => agrupar(vista.items), [vista.items])
-  const fuego = useMemo(() => racha(hoyF, sesiones, rutina, dias), [hoyF, sesiones, rutina, dias])
+  const fuego = useMemo(() => racha(hoyF, sesiones, rutina, dias, feriados), [hoyF, sesiones, rutina, dias, feriados])
+  /** La semana del día que se mira, para la tira de días de arriba. */
+  const semana = useMemo(() => semanaDeRacha(hoyF, sesiones, rutina, dias, feriados, fecha), [hoyF, sesiones, rutina, dias, feriados, fecha])
+  const estadoDia = semana.find(d => d.fecha === fecha)?.estado ?? 'futuro'
 
+  const haySeries = vista.items.some(i => i.series_.length > 0)
   const saltado = (b: ItemDelDia[]) => reg.saltados.includes(b[0].key)
   const cerrado = (b: ItemDelDia[]) => completo(b) || saltado(b)
-  const pendiente = bloques.findIndex(b => !cerrado(b))
-  const fin = bloques.length > 0 && (pendiente === -1 || reg.terminado)
+  /** El ejercicio que toca: el primero sin hacer ni saltar. */
+  const actual = bloques.findIndex(b => !cerrado(b))
+  const todoListo = bloques.length > 0 && actual === -1
 
-  // undefined = lo decide la app (el primero pendiente); null = todos cerrados.
+  // Un "terminado" con el día sin completar tampoco vale (se borraron series
+  // desde otro lado): se descarta entero y se vuelve a empezar.
+  const vencido = reg.terminado && !todoListo
+  const { limpiar } = reg
+  useEffect(() => { if (vencido) limpiar() }, [vencido]) // eslint-disable-line react-hooks/exhaustive-deps
+  const terminado = reg.terminado && !vencido
+  const empezado = reg.empezado && !vencido
+
+  // ── El paso ──
+  const [ver, setVer] = useState<Paso | null>(null)
+  // Cada día abre en su portada: hoy, con Chispa y ENTRENAR; los demás, con
+  // su estado (entrenado, no entrenado, toca, descanso) y lo que se puede hacer.
+  const pasoBase: Paso = esHoy
+    ? terminado ? 'fin' : empezado || haySeries ? 'curso' : 'portada'
+    : empezado && !terminado ? 'curso' : 'portada'
+  const paso = ver ?? pasoBase
+
+  // undefined = lo decide la app (el que toca); null = todos cerrados.
   const [elegido, setElegido] = useState<string | null | undefined>(undefined)
-  const abierto = elegido === undefined ? (fin ? null : bloques[pendiente]?.[0].key ?? null) : elegido
+  const bloqueado = (i: number) => paso === 'curso' && actual !== -1 && i > actual && !cerrado(bloques[i])
+  const abierto = elegido === undefined ? (paso === 'curso' && actual !== -1 ? bloques[actual][0].key : null) : elegido
 
   const [menu, setMenu] = useState(false)
   const [agregando, setAgregando] = useState(false)
   // Elegido en el selector, esperando que se toque en la lista dónde va.
   const [porUbicar, setPorUbicar] = useState<Ejercicio | null>(null)
+  // En "Editar rutina de hoy": el ejercicio con el menú del lápiz abierto.
+  const [editando, setEditando] = useState<{ item: ItemDelDia; bloque: ItemDelDia[]; i: number } | null>(null)
   const [confirmarBase, setConfirmarBase] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Llevar a la vista un ejercicio recién abierto (o el resumen, arriba).
+  // Llevar a la vista un ejercicio recién abierto, el botón de terminar, o arriba.
   const refs = useRef(new Map<string, HTMLDivElement>())
   const [irA, setIrA] = useState<string | null>(null)
   useEffect(() => {
     if (!irA) return
     if (irA === ARRIBA) { window.scrollTo({ top: 0, behavior: 'smooth' }); setIrA(null); return }
-    if (irA === HUECO) {
-      document.getElementById('gym-primer-hueco')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    if (irA === HUECO || irA === TERMINAR) {
+      document.getElementById(irA === HUECO ? 'gym-primer-hueco' : 'gym-terminar')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       setIrA(null)
       return
     }
@@ -128,13 +194,20 @@ function Entreno({ fecha }: { fecha: string }) {
     setIrA(null)
   }, [irA, bloques])
 
-  // Al entrar a un día ya empezado, directo al ejercicio en curso.
+  // Al volver a un día ya empezado, directo al ejercicio en curso.
   useEffect(() => {
-    if (abierto && pendiente >= 2) refs.current.get(abierto)?.scrollIntoView({ block: 'start' })
+    if (paso === 'curso' && abierto && actual >= 2) refs.current.get(abierto)?.scrollIntoView({ block: 'start' })
     // Solo al montar.
   }, [])
 
-  const abrir = (key: string | null) => { setElegido(key); if (key) setIrA(key) }
+  const irAPaso = (p: Paso | null) => { setVer(p); setElegido(undefined); setPorUbicar(null); setIrA(ARRIBA) }
+
+  const abrir = (key: string | null) => {
+    const i = bloques.findIndex(b => b[0].key === key)
+    if (i >= 0 && bloqueado(i)) return
+    setElegido(key)
+    if (key) setIrA(key)
+  }
 
   /** El próximo sin cerrar después de `i` (y si no hay, desde el principio). */
   const siguienteDe = (i: number) => {
@@ -144,22 +217,29 @@ function Entreno({ fecha }: { fecha: string }) {
   }
   const avanzar = (i: number) => {
     const k = siguienteDe(i)
-    if (k === -1) { setElegido(null); setIrA(ARRIBA) } else abrir(bloques[k][0].key)
+    if (k !== -1) { setElegido(bloques[k][0].key); setIrA(bloques[k][0].key); return }
+    // Era el último: queda todo cerrado y se lleva la vista al botón de terminar.
+    setElegido(null)
+    setIrA(paso === 'curso' ? TERMINAR : ARRIBA)
   }
 
   const ir = (f: string) => navigate(f === hoyF ? '/gym' : `/gym?d=${f}`)
-  const tituloDia = vista.descanso ? 'Descanso' : vista.nombre || DIAS[vista.dia].largo
+  const tituloDia = vista.feriado && vista.descanso
+    ? vista.feriado
+    : vista.descanso ? 'Descanso' : vista.nombre || DIAS[vista.dia].largo
   const listos = bloques.filter(completo).length
   const nombreBloque = (b: ItemDelDia[]) => b.map(x => nombreDe(x.ejercicioId)).join(' + ')
+  const grupoDe = (id: string) => ejercicios.find(e => e.id === id)?.grupo ?? null
 
-  const terminar = () => { reg.terminar(); setMenu(false); setElegido(null); setIrA(ARRIBA) }
-  const reanudar = () => { reg.reanudar(); setMenu(false); setElegido(undefined) }
+  const empezar = () => { reg.empezar(); irAPaso(null) }
+  const terminar = () => { if (!todoListo) return; reg.terminar(); setMenu(false); irAPaso(null) }
 
+  // ── Agregar un ejercicio, eligiendo dónde va ──
   // Lo nuevo va de donde uno está en adelante: no antes de un ejercicio ya
   // empezado (con series anotadas o saltado). `desde` es el primer hueco válido.
-  const empezado = (b: ItemDelDia[]) => saltado(b) || b.some(i => i.series_.length > 0)
+  const empezadoB = (b: ItemDelDia[]) => saltado(b) || b.some(i => i.series_.length > 0)
   let desde = 0
-  bloques.forEach((b, i) => { if (empezado(b)) desde = i + 1 })
+  bloques.forEach((b, i) => { if (empezadoB(b)) desde = i + 1 })
   const ubicar = porUbicar !== null
 
   const [ubicando, setUbicando] = useState<number | null>(null)
@@ -169,32 +249,18 @@ function Entreno({ fecha }: { fecha: string }) {
     setUbicando(null)
     setPorUbicar(null)
     if (!r.ok) { setError(r.error); return }
-    if (reg.terminado) reg.reanudar()
-    abrir(r.valor.id)
+    if (paso === 'curso' || paso === 'resumen') abrir(r.valor.id)
   }
-
-  const reiniciar = async () => {
-    if (!vista.sesion) return
-    const r = await volverABase(vista.sesion.id)
-    setConfirmarBase(false)
-    if (!r.ok) { setError(r.error); return }
-    reg.limpiar()
-    setElegido(undefined)
-  }
-
-  // Lo del resumen.
-  const series = vista.items.reduce((t, i) => t + i.series_.length, 0)
-  const seriesObjetivo = vista.items.reduce((t, i) => t + Math.max(i.series, i.series_.length), 0)
 
   /** Un lugar donde poner lo nuevo: antes del bloque `j` (o al final). */
   const hueco = (j: number) => {
     // La posición cuenta ejercicios, no bloques: una biserie son dos.
     const posicion = bloques.slice(0, j).reduce((t, b) => t + b.length, 0)
-    const ocupado = ubicando !== null
     return (
       <button
+        key={`hueco-${j}`}
         id={j === desde ? 'gym-primer-hueco' : undefined}
-        disabled={ocupado}
+        disabled={ubicando !== null}
         onClick={() => porUbicar && void agregar(porUbicar, j === bloques.length ? undefined : posicion, j)}
         className="gym-hueco"
       >
@@ -203,48 +269,220 @@ function Entreno({ fecha }: { fecha: string }) {
     )
   }
 
+  const reiniciar = async () => {
+    if (!vista.sesion) return
+    const r = await volverABase(vista.sesion.id)
+    setConfirmarBase(false)
+    if (!r.ok) { setError(r.error); return }
+    reg.limpiar()
+    irAPaso(null)
+  }
+
+  const series = vista.items.reduce((t, i) => t + i.series_.length, 0)
+  const seriesObjetivo = vista.items.reduce((t, i) => t + Math.max(i.series, i.series_.length), 0)
+
+  // ── Piezas ──
+
+  /** El aviso de "toca dónde va", fijo arriba mientras se elige. */
+  const avisoUbicar = ubicar && (
+    <div className="sticky top-[calc(env(safe-area-inset-top)+8px)] z-30 flex items-center gap-3 rounded-2xl bg-[var(--gym-tinta)] py-2.5 pl-4 pr-2 text-white shadow-[0_10px_28px_rgba(10,20,50,.25)]">
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] text-white/65">Toca dónde va</span>
+        <span className="block truncate text-[16px] font-semibold">{porUbicar.nombre}</span>
+      </span>
+      <button className="rounded-xl px-3 py-2.5 text-[15px] font-semibold active:bg-white/10" onClick={() => setPorUbicar(null)}>
+        Cancelar
+      </button>
+    </div>
+  )
+
+  /** Un bloque como tarjeta de lista (previa y edición): sin tabla, con el lápiz si se edita. */
+  const tarjeta = (b: ItemDelDia[], i: number, editar: boolean) => (
+    <div key={b[0].key} className={`gym-card px-3.5 py-1 ${ubicar && i < desde ? 'opacity-45' : ''}`}>
+      {b.length > 1 && (
+        <p className="pt-2.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--gym-azul)]">{nombreGrupo(b.length)}</p>
+      )}
+      {b.map((it, k) => {
+        const nombre = nombreDe(it.ejercicioId)
+        return (
+          <div key={it.key} className={`flex items-center gap-3 py-2.5 ${k ? 'border-t border-[var(--gym-gris)]' : ''}`}>
+            <span className="w-7 shrink-0 text-center text-[15px] font-bold text-[var(--gym-tinta-3)]">{b.length > 1 ? `${i + 1}${letra(k)}` : i + 1}</span>
+            <span className="grid h-12 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-[var(--gym-fondo)]">
+              <MapaMuscular nombre={nombre} grupo={grupoDe(it.ejercicioId)} alto={44} recorte />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[16px] font-semibold">{nombre}</span>
+              <span className="block text-[13px] text-[var(--gym-tinta-3)]">{objetivoTexto(it)} reps</span>
+            </span>
+            {editar && (
+              <button
+                aria-label={`Editar ${nombre}`}
+                disabled={ubicar}
+                className="-mr-1.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[var(--gym-tinta-3)] active:bg-[var(--gym-gris)]"
+                onClick={() => setEditando({ item: it, bloque: b, i })}
+              >
+                <IcoLapiz size={19} />
+              </button>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+
+  const mensajeRacha = fuego.dias > 0
+    ? `Racha de ${fuego.dias} ${fuego.dias === 1 ? 'día' : 'días'}.`
+    : 'Todavía sin racha.'
+
+  /** Debajo de la racha, solo si dice algo que no sea obvio. */
+  const mensajeHoy = vista.descanso
+    ? vista.feriado ? `Hoy es feriado: ${vista.feriado}. Descansar no corta la racha.` : 'Hoy toca descansar. Descansar no corta la racha.'
+    : bloques.length === 0 ? `No hay ejercicios para el ${DIAS[vista.dia].largo.toLowerCase()}.`
+      : fuego.dias > 0 ? 'Entrena hoy para que Chispa siga creciendo.' : null
+
+  /** La portada de otro día: qué pasó (o qué toca) y el botón que corresponde. */
+  const otroDia: { etiqueta: string; detalle: string | null; accion: { texto: string; paso: Paso; estilo: string } | null } = (() => {
+    const registrar = { texto: 'Registrar este día', paso: (bloques.length ? 'previa' : 'edicion') as Paso, estilo: 'gym-btn-suave' }
+    switch (estadoDia) {
+      case 'hecho':
+        return {
+          etiqueta: 'Entrenado',
+          detalle: `${series} ${series === 1 ? 'serie anotada' : 'series anotadas'}.`,
+          accion: { texto: 'Ver resumen', paso: 'resumen', estilo: 'gym-btn-azul' },
+        }
+      case 'perdido':
+        return { etiqueta: 'No entrenado', detalle: 'Si entrenaste y no lo anotaste, todavía puedes registrarlo.', accion: registrar }
+      case 'previo':
+        return { etiqueta: 'Sin registro', detalle: null, accion: registrar }
+      case 'descanso':
+        return {
+          etiqueta: vista.feriado ? 'Feriado' : 'Descanso',
+          detalle: 'Descansar no corta la racha.',
+          accion: fecha < hoyF ? { ...registrar, texto: 'Registrar un entreno' } : null,
+        }
+      default:
+        return {
+          etiqueta: `Toca el ${DIAS[vista.dia].largo.toLowerCase()}`,
+          detalle: null,
+          accion: bloques.length ? { texto: 'Ver rutina', paso: 'previa', estilo: 'gym-btn-suave' } : { texto: 'Armar este día', paso: 'edicion', estilo: 'gym-btn-suave' },
+        }
+    }
+  })()
+
+  // ── La barra azul ──
+  // En casa (portada y fin) es la tira de días: ahí se cambia de fecha. Una vez
+  // que se toca ENTRENAR ya no se cambia de día: la barra lleva el título.
+  const enCasa = paso === 'portada' || paso === 'fin'
+  /** A dónde lleva la flecha de volver, o false si no hay (en pleno entreno). */
+  const atras: Paso | null | false = paso === 'previa' ? null
+    : paso === 'edicion' ? (bloques.length ? 'previa' : null)
+    : paso === 'resumen' ? null
+    : false
+  const encabezado = {
+    previa: esHoy ? 'Revisa tu rutina de hoy' : `Revisa la rutina del ${corta(fecha)}`,
+    edicion: esHoy ? 'Editar rutina de hoy' : `Editar rutina del ${corta(fecha)}`,
+    curso: esHoy ? `Hoy · ${corta(fecha)}` : `${DIAS[vista.dia].largo} ${corta(fecha)}`,
+    resumen: esHoy ? 'Resumen de hoy' : `Resumen del ${corta(fecha)}`,
+  }[paso as 'previa' | 'edicion' | 'curso' | 'resumen']
+  const nivel = nivelRacha(fuego.dias)
+
+  const opciones = (
+    <button aria-label="Opciones del día" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl active:bg-white/10" onClick={() => setMenu(true)}>
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden fill="currentColor">
+        <circle cx="4" cy="10" r="1.8" /><circle cx="10" cy="10" r="1.8" /><circle cx="16" cy="10" r="1.8" />
+      </svg>
+    </button>
+  )
+
+  /** La tira de días: la semana de la fecha que se mira, con lo entrenado marcado. */
+  const tira = (
+    <>
+      <div className="-mr-2 -mt-1 flex items-center gap-1">
+        <p className="text-[17px] font-bold">{mesLargo(fecha)}</p>
+        {/* En la semana de hoy, hoy ya está en la tira: el atajo solo hace falta afuera. */}
+        {!semana.some(d => d.fecha === hoyF) && (
+          <button className="ml-1.5 rounded-full bg-white/15 px-3 py-1 text-[13px] font-semibold active:bg-white/25" onClick={() => ir(hoyF)}>
+            Hoy
+          </button>
+        )}
+        <span className="flex-1" />
+        <button aria-label="Semana anterior" className="grid h-10 w-9 place-items-center rounded-xl active:bg-white/10" onClick={() => ir(sumarDias(fecha, -7))}>
+          <Flecha dir="izq" />
+        </button>
+        <button aria-label="Semana siguiente" className="grid h-10 w-9 place-items-center rounded-xl active:bg-white/10" onClick={() => ir(sumarDias(fecha, 7))}>
+          <Flecha />
+        </button>
+        {opciones}
+      </div>
+      <div className="-mx-1 mt-3 grid grid-cols-7 gap-1">
+        {semana.map(d => {
+          const sel = d.fecha === fecha
+          const deHoy = d.fecha === hoyF
+          return (
+            <button
+              key={d.fecha}
+              aria-label={`${DIAS[d.dia].largo} ${corta(d.fecha)}${d.estado === 'hecho' ? ', entrenado' : ''}`}
+              aria-current={sel ? 'date' : undefined}
+              onClick={() => ir(d.fecha)}
+              className={`gym-dia ${sel ? 'gym-dia-sel' : ''}`}
+            >
+              <span className="text-[11px] font-semibold uppercase tracking-[0.04em] opacity-75">{deHoy ? 'Hoy' : DIAS[d.dia].letra}</span>
+              <span className="gym-num text-[19px] leading-none">{aFecha(d.fecha).getDate()}</span>
+              <span className="grid h-3 place-items-center">
+                {d.estado === 'hecho'
+                  ? <Chispita className="h-3 w-3" color={sel ? 'var(--gym-rojo)' : 'var(--gym-oro)'} />
+                  : d.estado === 'perdido' ? <span className={`h-1.5 w-1.5 rounded-full ${sel ? 'bg-[var(--gym-borde-fuerte)]' : 'bg-white/35'}`} /> : null}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </>
+  )
+
   return (
     <Pagina>
-      {/* ── El día y cuánto falta ── */}
       <Hero>
-        <div className="-mx-2 -mt-2 flex items-center">
-          <button aria-label="Día anterior" className="grid h-10 w-10 place-items-center rounded-xl active:bg-white/10" onClick={() => ir(sumarDias(fecha, -1))}>
-            <Flecha dir="izq" />
-          </button>
-          <span className="flex-1 text-center text-[14px] font-medium text-white/80">
-            {esHoy ? `Hoy · ${corta(fecha)}` : larga(fecha)}
-          </span>
-          <button aria-label="Día siguiente" className="grid h-10 w-10 place-items-center rounded-xl active:bg-white/10" onClick={() => ir(sumarDias(fecha, 1))}>
-            <Flecha />
-          </button>
-          <button aria-label="Opciones del día" className="grid h-10 w-10 place-items-center rounded-xl active:bg-white/10" onClick={() => setMenu(true)}>
-            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden fill="currentColor">
-              <circle cx="4" cy="10" r="1.8" /><circle cx="10" cy="10" r="1.8" /><circle cx="16" cy="10" r="1.8" />
-            </svg>
-          </button>
-        </div>
-
-        <h1 className={`gym-titulo mt-2 ${tituloDia.length > 18 ? 'text-[26px]' : 'text-[32px]'}`}>{tituloDia}</h1>
-
-        {bloques.length > 0 && (
+        {enCasa ? tira : (
           <>
-            <div className="mt-3 flex items-center gap-4 text-[14px] text-white/85">
-              <span className="flex items-center gap-1.5"><b className="text-white">{listos}</b> de {bloques.length} ejercicios</span>
-              <span className="flex items-center gap-1.5"><IcoSeries size={15} /> <b className="text-white">{series}</b> de {seriesObjetivo} series</span>
-            </div>
-            <div className="mt-2.5 flex gap-1">
-              {bloques.map(b => {
-                const k = b[0].key
-                return (
-                  <button
-                    key={k}
-                    aria-label={`Abrir ${nombreBloque(b)}`}
-                    onClick={() => abrir(k)}
-                    className={`h-1.5 flex-1 rounded-sm transition-colors ${completo(b) ? 'bg-white' : k === abierto ? 'bg-white/70' : saltado(b) ? 'bg-white/40' : 'bg-white/20'}`}
-                  />
+            <div className="-mx-2 -mt-2 flex items-center">
+              {atras !== false
+                ? (
+                  <button aria-label="Volver" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl active:bg-white/10" onClick={() => irAPaso(atras)}>
+                    <Flecha dir="izq" />
+                  </button>
                 )
-              })}
+                : <span className="w-2" />}
+              <span className="min-w-0 flex-1 truncate px-1 text-[14px] font-medium text-white/80">{encabezado}</span>
+              {opciones}
             </div>
+            <h1 className={`gym-titulo mt-1.5 ${tituloDia.length > 18 ? 'text-[26px]' : 'text-[32px]'}`}>{tituloDia}</h1>
+            {paso === 'edicion' && (
+              <p className="mt-1.5 text-[14px] text-white/75">Los cambios valen solo para este día. Tu rutina base no cambia.</p>
+            )}
+
+            {bloques.length > 0 && (paso === 'curso' || paso === 'resumen') && (
+              <>
+                <div className="mt-3 flex items-center gap-4 text-[14px] text-white/85">
+                  <span className="flex items-center gap-1.5"><b className="text-white">{listos}</b> de {bloques.length} ejercicios</span>
+                  <span className="flex items-center gap-1.5"><IcoSeries size={15} /> <b className="text-white">{series}</b> de {seriesObjetivo} series</span>
+                </div>
+                <div className="mt-2.5 flex gap-1">
+                  {bloques.map((b, i) => {
+                    const k = b[0].key
+                    return (
+                      <button
+                        key={k}
+                        aria-label={`Abrir ${nombreBloque(b)}`}
+                        disabled={bloqueado(i)}
+                        onClick={() => abrir(k)}
+                        className={`h-1.5 flex-1 rounded-sm transition-colors ${completo(b) ? 'bg-white' : k === abierto ? 'bg-white/70' : saltado(b) ? 'bg-white/40' : 'bg-white/20'}`}
+                      />
+                    )
+                  })}
+                </div>
+              </>
+            )}
           </>
         )}
       </Hero>
@@ -252,102 +490,188 @@ function Entreno({ fecha }: { fecha: string }) {
       <Cuerpo>
         {error && <Aviso texto={error} />}
 
-        {/* ── Resumen al terminar ── */}
-        {fin && (
-          <section className="gym-card flex flex-col items-center px-5 pb-5 pt-6 text-center">
-            <Mascota nivel={nivelRacha(fuego.dias)} className="h-[120px] w-[104px]" />
-            <h2 className="gym-titulo mt-3 text-[26px]">{pendiente === -1 ? 'Entrenamiento completo' : 'Entrenamiento terminado'}</h2>
-            <p className="mt-1.5 max-w-[300px] text-[15px] text-[var(--gym-tinta-2)]">
-              {series === 0
-                ? 'No anotaste series: este día no suma a la racha.'
-                : fuego.dias > 0
-                  ? `Racha de ${fuego.dias} ${fuego.dias === 1 ? 'día' : 'días'}. Chispa sigue prendida.`
-                  : 'Bien hecho.'}
-            </p>
-            {reg.terminado && pendiente !== -1 && (
-              <button className="gym-btn gym-btn-suave mt-5 w-full" onClick={reanudar}><IcoSeguir size={16} /> Reanudar entrenamiento</button>
-            )}
-          </section>
-        )}
+        {/* ── Portada de hoy: Chispa y ENTRENAR ── */}
+        {paso === 'portada' && esHoy && (
+          <section className="gym-card flex flex-col items-center px-5 pb-6 pt-7 text-center">
+            <Mascota nivel={nivel} className="h-[176px] w-[151px]" />
+            <p className="gym-num mt-1 text-[48px] text-[var(--gym-tinta)]">{fuego.dias}</p>
+            <p className="text-[15px] font-semibold">{fuego.dias === 1 ? 'día de racha' : 'días de racha'}</p>
+            {mensajeHoy && <p className="mt-2 max-w-[290px] text-[15px] text-[var(--gym-tinta-2)]">{mensajeHoy}</p>}
 
-        {/* ── Sin ejercicios ── */}
-        {bloques.length === 0 && (
-          <section className="gym-card flex flex-col items-center px-6 py-8 text-center">
-            {vista.descanso && <Mascota nivel={nivelRacha(fuego.dias)} className="mb-3 h-[110px] w-[96px]" />}
-            <p className="gym-titulo text-[24px]">{vista.descanso ? 'Día libre' : 'Nada planeado'}</p>
-            <p className="mt-2 max-w-[280px] text-[15px] text-[var(--gym-tinta-2)]">
-              {vista.descanso
-                ? 'Hoy toca recuperar. Descansar no corta la racha.'
-                : `No hay ejercicios para el ${DIAS[vista.dia].largo.toLowerCase()}.`}
-            </p>
-            <button className="gym-btn gym-btn-suave mt-6" onClick={() => setAgregando(true)}>
-              <IcoMas size={18} /> {vista.descanso ? 'Entrenar igual' : 'Agregar ejercicio'}
-            </button>
-            {!vista.descanso && <GymLink href="/gym/ajustes/rutina" className="gym-enlace mt-4">Armar la rutina</GymLink>}
-          </section>
-        )}
-
-        {/* ── La lista del día ── */}
-        {bloques.length > 0 && (
-          <div className="space-y-2.5">
-            {/* Eligiendo dónde va lo nuevo: el aviso queda a la vista al bajar. */}
-            {ubicar && (
-              <div className="sticky top-[calc(env(safe-area-inset-top)+8px)] z-30 flex items-center gap-3 rounded-2xl bg-[var(--gym-tinta)] py-2.5 pl-4 pr-2 text-white shadow-[0_10px_28px_rgba(10,20,50,.25)]">
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] text-white/65">Toca dónde va</span>
-                  <span className="block truncate text-[16px] font-semibold">{porUbicar.nombre}</span>
-                </span>
-                <button className="rounded-xl px-3 py-2.5 text-[15px] font-semibold active:bg-white/10" onClick={() => setPorUbicar(null)}>
-                  Cancelar
+            {vista.descanso ? (
+              <button className="gym-btn gym-btn-suave mt-6 w-full" onClick={() => irAPaso(bloques.length ? 'previa' : 'edicion')}>
+                Entrenar igual
+              </button>
+            ) : bloques.length === 0 ? (
+              <>
+                <button className="gym-btn gym-btn-suave mt-6 w-full" onClick={() => irAPaso('edicion')}>
+                  <IcoMas size={18} /> Agregar ejercicio
                 </button>
-              </div>
+                <GymLink href="/gym/ajustes/rutina" className="gym-enlace mt-4">Armar la rutina</GymLink>
+              </>
+            ) : (
+              <>
+                <p className="mt-6 text-[12px] font-bold uppercase tracking-[0.1em] text-[var(--gym-tinta-3)]">Hoy toca</p>
+                <p className="gym-titulo mt-1 text-[24px] leading-tight">{tituloDia}</p>
+                <button className="gym-btn gym-btn-rojo gym-btn-entrenar mt-5 w-full" onClick={() => irAPaso('previa')}>
+                  Entrenar
+                </button>
+              </>
             )}
+          </section>
+        )}
 
-            {bloques.map((b, i) => {
-              const k = b[0].key
-              const sig = siguienteDe(i)
-              return (
-                <Fragment key={k}>
+        {/* ── Portada de otro día: cómo quedó (o qué toca) y lo que se puede hacer ── */}
+        {paso === 'portada' && !esHoy && (
+          <section className="gym-card flex flex-col items-center px-5 pb-6 pt-6 text-center">
+            <Llama
+              tipo={estadoDia === 'descanso' || estadoDia === 'pendiente' ? 'futuro' : estadoDia}
+              orden={3} nivel={nivel} className="h-[96px] w-[82px]"
+            />
+            <p className="mt-3 text-[12px] font-bold uppercase tracking-[0.1em] text-[var(--gym-tinta-3)]">{otroDia.etiqueta}</p>
+            <p className="gym-titulo mt-1 text-[24px] leading-tight">{tituloDia}</p>
+            {otroDia.detalle && <p className="mt-1.5 max-w-[290px] text-[15px] text-[var(--gym-tinta-2)]">{otroDia.detalle}</p>}
+            {otroDia.accion && (
+              <button className={`gym-btn mt-6 w-full ${otroDia.accion.estilo}`} onClick={() => irAPaso(otroDia.accion!.paso)}>
+                {otroDia.accion.texto}
+              </button>
+            )}
+          </section>
+        )}
+
+        {/* ── Previa: la rutina del día, editar o empezar ── */}
+        {paso === 'previa' && (
+          <>
+            {bloques.length === 0 ? (
+              <p className="gym-card px-5 py-6 text-center text-[15px] text-[var(--gym-tinta-2)]">No hay ejercicios para este día.</p>
+            ) : (
+              <div className="space-y-2.5">{bloques.map((b, i) => tarjeta(b, i, false))}</div>
+            )}
+            <div className="space-y-2.5 pt-1">
+              <button className="gym-btn gym-btn-suave w-full" onClick={() => irAPaso('edicion')}>
+                <IcoLapiz size={18} /> {esHoy ? 'Editar rutina de hoy' : 'Editar rutina de este día'}
+              </button>
+              {bloques.length > 0 && fecha <= hoyF && (
+                <button className="gym-btn gym-btn-rojo w-full" onClick={empezar}>
+                  <IcoSeguir size={18} /> {esHoy ? 'Empezar' : 'Registrar este día'}
+                </button>
+              )}
+              {fecha > hoyF && (
+                <p className="text-center text-[13px] text-[var(--gym-tinta-3)]">Lo vas a poder empezar el {DIAS[vista.dia].largo.toLowerCase()}.</p>
+              )}
+            </div>
+          </>
+        )}
+
+        {/* ── Editar la rutina de este día ── */}
+        {paso === 'edicion' && (
+          <>
+            {avisoUbicar}
+            {bloques.length === 0 && !ubicar && (
+              <p className="gym-card px-5 py-6 text-center text-[15px] text-[var(--gym-tinta-2)]">Todavía no hay ejercicios. Agrega el primero.</p>
+            )}
+            <div className="space-y-2.5">
+              {bloques.map((b, i) => (
+                <Fragment key={b[0].key}>
                   {ubicar && i >= desde && hueco(i)}
-                  <div
-                    ref={el => { if (el) refs.current.set(k, el); else refs.current.delete(k) }}
-                    className={`scroll-mt-[calc(env(safe-area-inset-top)+12px)] transition-opacity ${ubicar ? 'pointer-events-none' : ''} ${ubicar && i < desde ? 'opacity-45' : ''}`}
-                  >
-                    <Bloque
-                      fecha={fecha}
-                      items={b}
-                      hayAnterior={i > 0}
-                      numero={i + 1}
-                      total={bloques.length}
-                      abierto={!ubicar && k === abierto}
-                      saltado={saltado(b)}
-                      siguiente={sig === -1 ? null : nombreBloque(bloques[sig])}
-                      onAbrir={() => abrir(k)}
-                      onCerrar={() => setElegido(null)}
-                      onSiguiente={() => avanzar(i)}
-                      onSaltar={() => { reg.saltar(k); avanzar(i) }}
-                    />
-                  </div>
+                  {tarjeta(b, i, true)}
                 </Fragment>
-              )
-            })}
-            {ubicar && hueco(bloques.length)}
-
-            {/* Terminar va una sola vez, al final de la lista. Agregar es ocasional:
-                para lo de todos los días ya está la rutina base. */}
+              ))}
+              {ubicar && hueco(bloques.length)}
+            </div>
             {!ubicar && (
-              <div className="flex flex-col items-center pt-3">
-                {!fin && (
-                  <button className="gym-btn w-full border border-[var(--gym-borde)] bg-white text-[var(--gym-tinta)]" onClick={terminar}>
-                    <IcoBandera size={18} /> Terminar entrenamiento
+              <div className="space-y-2.5 pt-1">
+                <button className="gym-btn gym-btn-suave w-full" onClick={() => setAgregando(true)}>
+                  <IcoMas size={18} /> Agregar ejercicio
+                </button>
+                {bloques.length > 0 && (
+                  <button className="gym-btn gym-btn-azul w-full" onClick={() => irAPaso('previa')}>
+                    <IcoCheck size={18} /> Listo
                   </button>
                 )}
-                <button className="gym-enlace mt-2 flex items-center gap-1.5 py-2.5 text-[14px]" onClick={() => setAgregando(true)}>
-                  <IcoMas size={16} /> Agregar ejercicio a este día
-                </button>
+                {vista.sesion && (
+                  <button className="gym-enlace mx-auto flex items-center gap-1.5 py-2 text-[14px] text-[var(--gym-tinta-3)]" onClick={() => setConfirmarBase(true)}>
+                    <IcoDeshacer size={15} /> Deshacer cambios de este día
+                  </button>
+                )}
               </div>
             )}
-          </div>
+          </>
+        )}
+
+        {/* ── Terminado: solo Chispa ── */}
+        {paso === 'fin' && (
+          <section className="gym-card flex flex-col items-center px-5 pb-6 pt-7 text-center">
+            <Mascota nivel={nivelRacha(fuego.dias)} className="h-[176px] w-[151px]" />
+            <h2 className="gym-titulo mt-3 text-[28px]">¡Entrenamiento completo!</h2>
+            <p className="mt-1.5 max-w-[300px] text-[15px] text-[var(--gym-tinta-2)]">
+              {series === 0 ? 'No anotaste series: este día no suma a la racha.' : `${mensajeRacha} Chispa sigue creciendo.`}
+            </p>
+            <button className="gym-btn gym-btn-azul mt-6 w-full" onClick={() => irAPaso('resumen')}>Ver resumen de hoy</button>
+          </section>
+        )}
+
+        {/* ── El entreno, o el resumen de lo entrenado ── */}
+        {(paso === 'curso' || paso === 'resumen') && (
+          <>
+            {avisoUbicar}
+            {bloques.length === 0 && (
+              <p className="gym-card px-5 py-6 text-center text-[15px] text-[var(--gym-tinta-2)]">No hay ejercicios en este día.</p>
+            )}
+            <div className="space-y-2.5">
+              {bloques.map((b, i) => {
+                const k = b[0].key
+                const sig = siguienteDe(i)
+                return (
+                  <Fragment key={k}>
+                    {ubicar && i >= desde && hueco(i)}
+                    <div
+                      ref={el => { if (el) refs.current.set(k, el); else refs.current.delete(k) }}
+                      className={`scroll-mt-[calc(env(safe-area-inset-top)+12px)] transition-opacity ${ubicar ? 'pointer-events-none' : ''} ${ubicar && i < desde ? 'opacity-45' : ''}`}
+                    >
+                      <Bloque
+                        fecha={fecha}
+                        items={b}
+                        hayAnterior={i > 0}
+                        numero={i + 1}
+                        total={bloques.length}
+                        abierto={!ubicar && k === abierto}
+                        saltado={saltado(b)}
+                        bloqueado={bloqueado(i)}
+                        revision={paso === 'resumen'}
+                        siguiente={sig === -1 ? null : nombreBloque(bloques[sig])}
+                        onAbrir={() => abrir(k)}
+                        onCerrar={() => setElegido(null)}
+                        onSiguiente={() => avanzar(i)}
+                        onSaltar={() => { reg.saltar(k); avanzar(i) }}
+                      />
+                    </div>
+                  </Fragment>
+                )
+              })}
+              {ubicar && hueco(bloques.length)}
+
+              {!ubicar && (
+                <div className="flex flex-col items-center pt-3">
+                  {paso === 'curso' && bloques.length > 0 && (
+                    <>
+                      <button
+                        id="gym-terminar"
+                        className={`gym-btn w-full ${todoListo ? 'gym-btn-azul' : 'gym-btn-apagado'}`}
+                        disabled={!todoListo}
+                        onClick={terminar}
+                      >
+                        <IcoBandera size={18} /> Terminar entrenamiento
+                      </button>
+                    </>
+                  )}
+                  <button className="gym-enlace mt-2 flex items-center gap-1.5 py-2.5 text-[14px]" onClick={() => setAgregando(true)}>
+                    <IcoMas size={16} /> Agregar ejercicio a este día
+                  </button>
+                </div>
+              )}
+            </div>
+          </>
         )}
       </Cuerpo>
 
@@ -356,17 +680,16 @@ function Entreno({ fecha }: { fecha: string }) {
         <p className="pb-1 text-[14px] text-[var(--gym-tinta-3)]">
           {vista.sesion ? 'Este día tiene cambios propios.' : 'Es tu rutina base. Lo que cambies vale solo para este día.'}
         </p>
-        <Opcion icono={<IcoMas size={20} />} descripcion="Suma un ejercicio solo a este día." onClick={() => { setMenu(false); setAgregando(true) }}>
-          Agregar ejercicio
-        </Opcion>
-        {!esHoy && (
-          <Opcion icono={<IcoCalendario size={20} />} descripcion={`Volver al ${corta(hoyF)}.`} onClick={() => { setMenu(false); ir(hoyF) }}>
-            Ir a hoy
+        {paso === 'curso' && !haySeries && (
+          <Opcion icono={<IcoDeshacer size={20} />} descripcion="Todavía no anotaste nada: vuelve al inicio del día." onClick={() => { setMenu(false); reg.limpiar(); irAPaso(null) }}>
+            Cancelar entrenamiento
           </Opcion>
         )}
-        {bloques.length > 0 && (reg.terminado
-          ? <Opcion icono={<IcoSeguir size={20} />} descripcion="Seguir con lo que quedó pendiente." onClick={reanudar}>Reanudar entrenamiento</Opcion>
-          : pendiente !== -1 && <Opcion icono={<IcoBandera size={20} />} descripcion="Cerrar el día; lo que falte queda sin hacer." onClick={terminar}>Terminar entrenamiento</Opcion>)}
+        {(paso === 'portada' || paso === 'previa') && (
+          <Opcion icono={<IcoLapiz size={20} />} descripcion="Cambiar, agregar o quitar ejercicios solo hoy." onClick={() => { setMenu(false); irAPaso('edicion') }}>
+            Editar rutina de este día
+          </Opcion>
+        )}
         {vista.sesion && (
           <Opcion peligro icono={<IcoDeshacer size={20} />} descripcion="Deshace los cambios de este día." onClick={() => { setMenu(false); setConfirmarBase(true) }}>
             Volver a la rutina base
@@ -386,6 +709,18 @@ function Entreno({ fecha }: { fecha: string }) {
           else { setPorUbicar(e); setIrA(HUECO) }
         }}
       />
+
+      {editando && (
+        <MenuEjercicio
+          key={editando.item.key}
+          fecha={fecha}
+          item={editando.item}
+          bloque={editando.bloque}
+          hayAnterior={editando.i > 0}
+          onCerrar={() => setEditando(null)}
+          onError={setError}
+        />
+      )}
 
       <Hoja abierta={confirmarBase} onCerrar={() => setConfirmarBase(false)} titulo="Volver a la rutina base">
         <p className="text-[15px] leading-relaxed text-[var(--gym-tinta-2)]">

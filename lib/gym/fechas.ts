@@ -58,11 +58,19 @@ export function corta(f: string): string {
 }
 
 /** "Sábado 12 de diciembre" sin depender de que el navegador traiga el locale. */
+const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
+  'septiembre', 'octubre', 'noviembre', 'diciembre']
+
 export function larga(f: string): string {
   const d = aFecha(f)
-  const largos = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
-    'septiembre', 'octubre', 'noviembre', 'diciembre']
-  return `${DIAS[diaSemana(f)].largo} ${d.getDate()} de ${largos[d.getMonth()]}`
+  return `${DIAS[diaSemana(f)].largo} ${d.getDate()} de ${MESES_LARGOS[d.getMonth()]}`
+}
+
+/** "Diciembre 2026". */
+export function mesLargo(f: string): string {
+  const d = aFecha(f)
+  const m = MESES_LARGOS[d.getMonth()]
+  return `${m[0].toUpperCase()}${m.slice(1)} ${d.getFullYear()}`
 }
 
 /** "hoy", "ayer", "hace 6 días", "hace 3 sem". */

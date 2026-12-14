@@ -57,6 +57,29 @@ body:has(#gym-root) {
   --gym-fuego-1: #E0302B;   /* el rojo de la marca, por fuera */
   --gym-fuego-2: #FF7A1A;
   --gym-fuego-3: #FFC531;   /* el corazón */
+  --gym-oro:     #FFC531;   /* corona y hebilla: no cambian con el fuego */
+
+  /* Chispa: tres paletas según la racha (components/racha.tsx).
+     1 por fuera · 2 en el medio · 3 el corazón · luz y sombra de los músculos */
+  --gym-sol-1: #FFB54D;      /* 1 a 13 días: amarillo y naranja claro */
+  --gym-sol-2: #FFD84F;
+  --gym-sol-3: #FFF5C7;
+  --gym-sol-luz: #FFE27A;
+  --gym-sol-sombra: #F29B33;
+  --gym-fuego-luz: #FF6A48;  /* 14 a 99 días: usa --gym-fuego-1..3 */
+  --gym-fuego-sombra: #A51C1A;
+  --gym-morado-1: #9B2CF2;   /* 100 días o más */
+  --gym-morado-2: #C964FF;
+  --gym-morado-3: #F0B0FF;
+  --gym-morado-luz: #C47EFF;
+  --gym-morado-sombra: #5E14A8;
+  --gym-dios-1: #DCE3F7;     /* 365 días o más: blanco de mármol */
+  --gym-dios-2: #F3F6FF;
+  --gym-dios-3: #FFFFFF;
+  --gym-dios-luz: #FFFFFF;
+  --gym-dios-sombra: #9EAED6;
+  --gym-dios-nube: #C6D5F4;   /* el celeste de abajo de la nube */
+  --gym-dios-nube-2: #D9E4FA; /* las bolitas de atrás */
   --gym-brasa:   #CBD2E0;   /* apagada */
   --gym-humo:    #AEB7CB;
   --gym-sombra:  rgba(11, 20, 48, 0.12);
@@ -172,6 +195,11 @@ body:has(#gym-root) {
 .gym-btn-azul { background: var(--gym-azul); color: #fff; }
 .gym-btn-azul:active { background: var(--gym-azul-hondo); }
 .gym-btn-suave { background: var(--gym-azul-tinte); color: var(--gym-azul); }
+/* El de la portada: grande, en mayúsculas, el que invita a arrancar. */
+.gym-btn-entrenar { height: 64px; font-size: 20px; letter-spacing: 0.08em; text-transform: uppercase; box-shadow: 0 10px 24px rgba(224, 48, 43, 0.28); }
+/* Deshabilitado a propósito (terminar antes de tiempo): gris y legible, no transparente. */
+.gym-btn-apagado { background: var(--gym-gris); color: var(--gym-tinta-3); }
+.gym-btn-apagado:disabled { opacity: 1; }
 .gym-btn-blanco { background: #fff; color: var(--gym-azul); }
 
 .gym-enlace {
@@ -221,24 +249,39 @@ body:has(#gym-root) {
 .gym-campo:focus { background: #fff; border-color: var(--gym-azul); }
 .gym-campo::placeholder { color: var(--gym-tinta-3); font-weight: 500; }
 .gym-campo-texto { text-align: left; padding: 0 14px; font-weight: 500; font-size: 16px; }
+/* La nota del día: varias líneas. */
+.gym-nota { height: auto; min-height: 112px; padding: 12px 14px; line-height: 1.4; resize: none; }
+
+/* Un ejercicio que todavía no toca: se lee, pero no se abre. */
+.gym-bloqueado { cursor: not-allowed; }
+.gym-bloqueado > :not(:last-child) { opacity: 0.55; }
 
 /* ── Casilla de una serie ── */
-.gym-casilla {
-  width: 46px;
-  height: 46px;
+/* La casilla es todo el alto de la fila (fácil de tocar); lo que se ve es el círculo. */
+.gym-casilla { width: 100%; height: 44px; display: grid; place-items: center; }
+.gym-casilla-circulo {
+  width: 36px;
+  height: 36px;
   display: grid;
   place-items: center;
-  border-radius: 12px;
-  /* Sin marcar ya se ve el check, tenue: que se lea como botón y no como caja vacía. */
-  border: 2px solid #CBD6F5;
-  background: var(--gym-azul-tinte);
-  color: #9FB2EA;
-  transition: background-color 140ms, border-color 140ms, color 140ms, transform 80ms;
+  border-radius: 999px;
+  /* Falta: punteado y el check en gris, que se lea como "por marcar". */
+  border: 2px dashed var(--gym-borde-fuerte);
+  color: var(--gym-borde-fuerte);
+  background: #fff;
+  transition: background-color 160ms, border-color 160ms, color 160ms, transform 90ms;
 }
-/* La próxima serie por marcar: la que toca ahora. */
-.gym-casilla-proxima { border-color: var(--gym-azul); color: var(--gym-azul); }
-.gym-casilla[aria-pressed='true'] { background: var(--gym-azul); border-color: var(--gym-azul); color: #fff; }
-.gym-casilla:active { transform: scale(0.92); }
+/* La que toca ahora: el mismo círculo, en azul. */
+.gym-casilla-proxima .gym-casilla-circulo { border-color: var(--gym-azul); color: var(--gym-azul); }
+/* Hecha: lleno en azul. */
+.gym-casilla[aria-pressed='true'] .gym-casilla-circulo { border-style: solid; border-color: var(--gym-azul); background: var(--gym-azul); color: #fff; }
+.gym-casilla:active .gym-casilla-circulo { transform: scale(0.88); }
+
+/* Cada fila puede pintarse entera: se estira un poco a los costados sin
+   correr las columnas (el margen negativo y el relleno se compensan). */
+.gym-fila { margin-inline: -8px; padding-inline: 8px; border-radius: 14px; transition: background-color 160ms; }
+.gym-fila + .gym-fila { margin-top: 3px; }
+.gym-fila-hecha { background: var(--gym-azul-tinte); }
 
 /* Números traídos de la vez anterior, todavía sin tocar ni marcar: en gris,
    para que se lean como sugerencia y no como algo ya hecho hoy. */
@@ -246,8 +289,24 @@ body:has(#gym-root) {
 
 /* Fila confirmada: los números quedan como texto, sin caja. */
 /* Hecha: los números quedan en tinta, sin caja. El único azul de la fila es la casilla. */
-.gym-fila-hecha .gym-campo { background: transparent; color: var(--gym-tinta); font-weight: 600; }
+.gym-fila-hecha .gym-campo { background: transparent; color: var(--gym-azul-hondo); font-weight: 700; }
 .gym-fila-hecha .gym-campo:focus { background: #fff; color: var(--gym-tinta); }
+
+/* ── Tira de días (arriba en Entrenar) ── */
+.gym-dia {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 0 6px;
+  border-radius: 16px;
+  color: #fff;
+  transition: background-color 140ms, color 140ms, transform 80ms;
+}
+.gym-dia:active { background: rgba(255, 255, 255, 0.12); transform: scale(0.96); }
+/* El día que se mira: una pastilla blanca, como una pestaña elegida. */
+.gym-dia-sel { background: #fff; color: var(--gym-azul); box-shadow: 0 8px 18px rgba(8, 20, 80, 0.25); }
+.gym-dia-sel:active { background: #fff; }
 
 /* ── Hoja inferior ── */
 @keyframes gym-sube { from { transform: translateY(100%); } to { transform: translateY(0); } }
@@ -293,6 +352,14 @@ body:has(#gym-root) {
 .gym-chispa-2 { animation-delay: 0.6s; }
 .gym-chispa-3 { animation-delay: 1.2s; }
 
+/* Los rayos del nivel 7 en adelante: laten detrás de Chispa. */
+@keyframes gym-brilla { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.9; } }
+.gym-rayos { animation: gym-brilla 2.4s ease-in-out infinite; }
+
+/* El dios de los 365 días flota sobre su nube. */
+@keyframes gym-flota { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+.gym-flota { animation: gym-flota 3.6s ease-in-out infinite; }
+
 @keyframes gym-sube-humo {
   0%   { transform: translateY(4px); opacity: 0.2; }
   50%  { opacity: 0.8; }
@@ -306,5 +373,31 @@ body:has(#gym-root) {
 
 @media (prefers-reduced-motion: reduce) {
   .gym-hoja, .gym-velo, .gym-golpe,
-  .gym-flama, .gym-flama-2, .gym-flama-3, .gym-ojos, .gym-chispa, .gym-humo, .gym-late { animation: none; }
+  .gym-flama, .gym-flama-2, .gym-flama-3, .gym-ojos, .gym-chispa, .gym-humo, .gym-late, .gym-rayos, .gym-flota { animation: none; }
 }
+
+/* ── Interruptor (feriados) ── */
+.gym-interruptor {
+  position: relative;
+  width: 50px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--gym-borde-fuerte);
+  transition: background-color 160ms;
+}
+.gym-interruptor::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(11, 20, 48, 0.25);
+  transition: transform 160ms;
+}
+.gym-interruptor[aria-checked='true'] { background: var(--gym-azul); }
+.gym-interruptor[aria-checked='true']::after { transform: translateX(20px); }
+.gym-interruptor:disabled { opacity: 0.6; }

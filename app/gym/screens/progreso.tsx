@@ -21,12 +21,12 @@ import { GymLink } from '../router'
  * vive en la primera pestaña.
  */
 export function ProgresoScreen() {
-  const { sesiones, rutina, dias } = useGym()
+  const { sesiones, rutina, dias, feriados } = useGym()
   const hoyF = hoy()
   const sinRutina = rutina.length === 0
 
-  const fuego = useMemo(() => racha(hoyF, sesiones, rutina, dias), [hoyF, sesiones, rutina, dias])
-  const semanaDias = useMemo(() => semanaDeRacha(hoyF, sesiones, rutina, dias), [hoyF, sesiones, rutina, dias])
+  const fuego = useMemo(() => racha(hoyF, sesiones, rutina, dias, feriados), [hoyF, sesiones, rutina, dias, feriados])
+  const semanaDias = useMemo(() => semanaDeRacha(hoyF, sesiones, rutina, dias, feriados), [hoyF, sesiones, rutina, dias, feriados])
   const semana = useMemo(() => resumenSemana(hoyF, sesiones), [hoyF, sesiones])
   const tocan = semanaDias.filter(d => d.estado !== 'descanso').length
   const hechos = semanaDias.filter(d => d.estado === 'hecho').length
@@ -73,7 +73,7 @@ export function ProgresoScreen() {
           }>Esta semana</TituloTarjeta>
 
           <div className="mt-4 grid grid-cols-7 gap-1">
-            {semanaDias.map(d => <DiaLlama key={d.fecha} d={d} hoyF={hoyF} />)}
+            {semanaDias.map(d => <DiaLlama key={d.fecha} d={d} hoyF={hoyF} nivel={nivelRacha(fuego.dias)} />)}
           </div>
 
           {semana.series > 0 && (
@@ -304,7 +304,7 @@ function Titular({ puntos, metrica, unidad }: { puntos: Punto[]; metrica: Metric
 const NOMBRE_ESTADO = { hecho: 'entrenado', pendiente: 'toca hoy', perdido: 'no entrenado', futuro: 'toca', descanso: 'descanso', previo: 'antes de empezar' }
 
 /** Un día de la semana: su letra, su llama (o un guion si es descanso) y su número. */
-function DiaLlama({ d, hoyF }: { d: DiaDeLaSemana; hoyF: string }) {
+function DiaLlama({ d, hoyF, nivel }: { d: DiaDeLaSemana; hoyF: string; nivel: number }) {
   const esHoy = d.fecha === hoyF
   return (
     <GymLink
@@ -316,7 +316,7 @@ function DiaLlama({ d, hoyF }: { d: DiaDeLaSemana; hoyF: string }) {
       <span className="flex h-[46px] w-full items-end justify-center">
         {d.estado === 'descanso'
           ? <span className="mb-3 h-[3px] w-3 rounded-full bg-[var(--gym-borde-fuerte)]" />
-          : <Llama tipo={d.estado} orden={d.orden} className="h-[44px] w-[38px]" />}
+          : <Llama tipo={d.estado} orden={d.orden} nivel={nivel} className="h-[44px] w-[38px]" />}
       </span>
       <span className={`text-[12px] ${esHoy ? 'font-bold text-[var(--gym-tinta)]' : 'text-[var(--gym-tinta-3)]'}`}>{aFecha(d.fecha).getDate()}</span>
     </GymLink>

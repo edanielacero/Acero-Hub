@@ -1,4 +1,5 @@
-import { agrupar, grupoSugerido, musculosDe, nivelRacha, porGrupo, nombreGrupo, objetivoTexto, racha, semanaDeRacha, precarga, progreso, resumenSemana, ultimaVez, vistaDelDia } from './.gym/calc.mjs'
+import { agrupar, grupoSugerido, musculosDe, nivelRacha, notaAnterior, porGrupo, nombreGrupo, objetivoTexto, racha, semanaDeRacha, precarga, progreso, resumenSemana, ultimaVez, vistaDelDia } from './.gym/calc.mjs'
+import { aniosEntre, feriadosEfectivos, feriadosNacionales, pascua } from './.gym/feriados.mjs'
 import { diaSemana, hace, lunesDe, sumarDias } from './.gym/fechas.mjs'
 import { kg, leerDecimal, limpiarDecimal, num, pesoACampo } from './.gym/numero.mjs'
 import { objetivo, peso, fecha } from './.gym/validar.mjs'
@@ -151,11 +152,12 @@ eq('abrir el día sin registrar series no cuenta', [r.dias, r.mejor], [5, 5])
 r = racha('2026-12-07', [...semanaLlena.slice(0, 5), hizo('2026-12-05'), hizo('2026-12-07')], rutinaLV, diasLV)
 eq('entrenar un sábado de descanso suma', r.dias, 7)
 eq('sin nada registrado', racha('2026-12-12', [], rutinaLV, diasLV), { dias: 0, mejor: 0, hoy: 'descanso' })
-eq('niveles de la mascota', [0, 1, 3, 7, 14, 40].map(nivelRacha), [0, 1, 2, 3, 4, 4])
+eq('niveles de la mascota', [0, 1, 2, 3, 6, 7, 13, 14, 20, 21, 29, 30, 59, 60, 99, 100, 364, 365, 1000].map(nivelRacha), [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9])
 const sem = semanaDeRacha('2026-12-09', [hizo('2026-12-07'), hizo('2026-12-09')], rutinaLV, diasLV)
 eq('la semana día por día', sem.map(d => d.estado), ['hecho', 'perdido', 'hecho', 'futuro', 'futuro', 'descanso', 'descanso'])
 eq('la llama crece con cada día hecho', sem.map(d => d.orden), [1, 0, 2, 0, 0, 0, 0])
 eq('lo de antes del primer entreno no cuenta como fallado', semanaDeRacha('2026-12-09', [], rutinaLV, diasLV).map(d => d.estado).slice(0, 4), ['previo', 'previo', 'pendiente', 'futuro'])
+eq('la semana de otra fecha, para la tira de días', semanaDeRacha('2026-12-16', [hizo('2026-12-01'), hizo('2026-12-07')], rutinaLV, diasLV, undefined, '2026-12-03').map(d => d.estado), ['previo', 'hecho', 'perdido', 'perdido', 'perdido', 'descanso', 'descanso'])
 
 section('LA SEMANA')
 const s = resumenSemana('2026-12-12', [
@@ -198,5 +200,44 @@ eq('cruces posteriores no son pecho', m('Cruces en polea de abajo hacia arriba')
 eq('crunch es abdomen', m('Crunch en polea'), 'frente:abdomen')
 eq('sin pista usa el grupo', m('Burpees'), 'frente:')
 eq('sin pista con grupo cargado', `${musculosDe('Máquina rara', 'Espalda').musculos}`, 'dorsal,trapecio,lumbar')
+
+section('FERIADOS DE BOLIVIA')
+eq('Pascua 2026', pascua(2026), '2026-04-05')
+eq('Pascua 2027', pascua(2027), '2027-03-28')
+eq('Pascua 2024', pascua(2024), '2024-03-31')
+const f26 = new Map(feriadosNacionales(2026).map(f => [f.fecha, f.nombre]))
+eq('Carnaval 2026 lunes y martes', [f26.has('2026-02-16'), f26.has('2026-02-17')], [true, true])
+eq('Viernes Santo 2026', f26.has('2026-04-03'), true)
+eq('Corpus Christi 2026', f26.has('2026-06-04'), true)
+eq('21 de junio 2026 cae domingo: pasa al lunes', [f26.has('2026-06-21'), f26.has('2026-06-22')], [false, true])
+eq('6 de agosto 2023 cae domingo: pasa al lunes 7', new Map(feriadosNacionales(2023).map(f => [f.fecha, f.nombre])).has('2023-08-07'), true)
+eq('11 feriados al año', feriadosNacionales(2026).length, 11)
+let fe = feriadosEfectivos([2026], [{ fecha: '2026-05-01', nombre: 'Día del Trabajo', activo: false }, { fecha: '2026-11-10', nombre: 'Santa Cruz', activo: true }])
+eq('desactivar uno nacional lo saca', fe.has('2026-05-01'), false)
+eq('agregar uno propio', fe.get('2026-11-10'), 'Santa Cruz')
+eq('años desde el primer entreno hasta el próximo', aniosEntre('2025-03-01', '2026-12-14'), [2025, 2026, 2027])
+eq('sin entrenos: este año y el próximo', aniosEntre(null, '2026-12-14'), [2026, 2027])
+
+section('FERIADOS · no cortan la racha')
+// Jueves 3/12 como feriado: no se entrenó y la racha sigue.
+const fer = new Map([['2026-12-03', 'Feriado de prueba']])
+const sinJueves = semanaLlena.filter(s => s.fecha !== '2026-12-03')
+eq('sin feriado, faltar el jueves la corta', racha('2026-12-10', sinJueves, rutinaLV, diasLV).dias, 5)
+eq('con feriado, el jueves es descanso', racha('2026-12-10', sinJueves, rutinaLV, diasLV, fer).dias, 8)
+eq('la semana marca el feriado como descanso',
+  semanaDeRacha('2026-12-04', sinJueves, rutinaLV, diasLV, fer).map(d => d.estado).slice(0, 5),
+  ['hecho', 'hecho', 'hecho', 'descanso', 'hecho'])
+eq('entrenar en feriado suma igual', racha('2026-12-10', semanaLlena, rutinaLV, diasLV, fer).dias, 9)
+const vFer = vistaDelDia('2026-12-03', [], rutinaLV, diasLV, fer)
+eq('la vista del feriado es descanso pero conserva la rutina', [vFer.descanso, vFer.feriado, vFer.items.length], [true, 'Feriado de prueba', 1])
+eq('un día normal no tiene feriado', vistaDelDia('2026-12-02', [], rutinaLV, diasLV, fer).feriado, null)
+
+section('NOTAS POR DÍA')
+const conNota = (f, nota) => sesion(f, [item(`n-${f}`, 'x', [], { nota })])
+const hist = [conNota('2026-12-01', 'Agarre cerrado'), conNota('2026-12-03', null), conNota('2026-12-05', 'Subir a 60'), conNota('2026-12-09', 'Hoy')]
+eq('la nota más reciente antes del día', notaAnterior('x', '2026-12-09', hist), { fecha: '2026-12-05', nota: 'Subir a 60' })
+eq('salta los días sin nota', notaAnterior('x', '2026-12-05', hist), { fecha: '2026-12-01', nota: 'Agarre cerrado' })
+eq('nada antes', notaAnterior('x', '2026-12-01', hist), null)
+eq('otro ejercicio no tiene', notaAnterior('y', '2026-12-31', hist), null)
 
 process.exit(summary() === 0 ? 0 : 1)

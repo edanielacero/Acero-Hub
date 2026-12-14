@@ -10,6 +10,10 @@ import type { Dia, DiaSemana, Enlace, Objetivo, RutinaItem, Serie, Sesion } from
 
 // ── El día ───────────────────────────────────────────────────────────────────
 
+/** Fecha → nombre del feriado. Ver lib/gym/feriados.ts. */
+export type Feriados = ReadonlyMap<string, string>
+const SIN_FERIADOS: Feriados = new Map()
+
 /** Un ejercicio tal como se ve en una fecha, venga de la sesión o de la rutina. */
 export interface ItemDelDia extends Objetivo, Enlace {
   /** Estable entre renders, también al pasar de rutina base a sesión. */
@@ -18,6 +22,8 @@ export interface ItemDelDia extends Objetivo, Enlace {
   /** `null` mientras la fecha no tiene sesión y se está viendo la rutina base. */
   sesionItemId: string | null
   rutinaItemId: string | null
+  /** La nota de ese día; `null` sin nota o mientras se ve la rutina base. */
+  nota: string | null
   series_: Serie[]
 }
 
@@ -27,6 +33,8 @@ export interface VistaDelDia {
   sesion: Sesion | null
   nombre: string
   descanso: boolean
+  /** Nombre del feriado, si lo es: ese día se descansa salvo que se entrene igual. */
+  feriado: string | null
   items: ItemDelDia[]
 }
 
@@ -35,17 +43,23 @@ export function vistaDelDia(
   sesiones: Sesion[],
   rutina: RutinaItem[],
   dias: Dia[],
+  feriados: Feriados = SIN_FERIADOS,
 ): VistaDelDia {
   const dia = diaSemana(fecha)
   const base = dias.find(d => d.dia === dia)
   const sesion = sesiones.find(s => s.fecha === fecha) ?? null
+  const feriado = feriados.get(fecha) ?? null
+  // Un feriado es descanso aunque la rutina pida entrenar: los ejercicios
+  // siguen ahí por si se entrena igual.
+  const libre = Boolean(base?.descanso) || feriado !== null
 
   if (sesion) {
     return {
       fecha, dia, sesion,
       nombre: sesion.nombre || base?.nombre || '',
       // Con sesión ya no es descanso: si agregó ejercicios a un domingo, entrenó.
-      descanso: sesion.items.length === 0 && Boolean(base?.descanso),
+      descanso: sesion.items.length === 0 && libre,
+      feriado,
       items: sesion.items.map(i => ({
         // La misma key que tenía mientras se veía la rutina base: así el bloque
         // no se vuelve a montar (y no pierde lo tipeado) cuando el primer toque
@@ -56,6 +70,7 @@ export function vistaDelDia(
         sesionItemId: i.id,
         rutinaItemId: i.rutinaItemId,
         conAnterior: i.conAnterior,
+        nota: i.nota,
         series_: i.series_,
       })),
     }
@@ -64,7 +79,8 @@ export function vistaDelDia(
   return {
     fecha, dia, sesion: null,
     nombre: base?.nombre ?? '',
-    descanso: Boolean(base?.descanso),
+    descanso: libre,
+    feriado,
     items: rutina
       .filter(r => r.dia === dia)
       .sort((a, b) => a.orden - b.orden)
@@ -75,6 +91,7 @@ export function vistaDelDia(
         sesionItemId: null,
         rutinaItemId: r.id,
         conAnterior: r.conAnterior,
+        nota: null,
         series_: [],
       })),
   }
@@ -124,6 +141,20 @@ export function ultimaVez(ejercicioId: string, antesDe: string, sesiones: Sesion
       .filter(i => i.ejercicioId === ejercicioId)
       .flatMap(i => i.series_)
     if (series_.length) mejor = { fecha: s.fecha, series_: [...series_].sort((a, b) => a.n - b.n) }
+  }
+  return mejor
+}
+
+/**
+ * La última nota que se dejó en un ejercicio antes de esa fecha: se muestra en
+ * gris mientras la de hoy esté vacía, así sirve también de recordatorio.
+ */
+export function notaAnterior(ejercicioId: string, antesDe: string, sesiones: Sesion[]): { fecha: string; nota: string } | null {
+  let mejor: { fecha: string; nota: string } | null = null
+  for (const s of sesiones) {
+    if (s.fecha >= antesDe || (mejor && s.fecha <= mejor.fecha)) continue
+    const nota = s.items.find(i => i.ejercicioId === ejercicioId && i.nota)?.nota
+    if (nota) mejor = { fecha: s.fecha, nota }
   }
   return mejor
 }
@@ -238,7 +269,8 @@ export function resumenSemana(fecha: string, sesiones: Sesion[]): ResumenSemana 
 export type EstadoDia = 'hecho' | 'pendiente' | 'perdido' | 'descanso' | 'futuro'
 
 /** ¿La rutina base pide entrenar ese día de la semana? */
-export function tocaEntrenar(fecha: string, rutina: RutinaItem[], dias: Dia[]): boolean {
+export function tocaEntrenar(fecha: string, rutina: RutinaItem[], dias: Dia[], feriados: Feriados = SIN_FERIADOS): boolean {
+  if (feriados.has(fecha)) return false
   const d = diaSemana(fecha)
   if (dias.find(x => x.dia === d)?.descanso) return false
   return rutina.some(r => r.dia === d)
@@ -249,10 +281,11 @@ export const diasEntrenados = (sesiones: Sesion[]) =>
 
 export function estadoDelDia(
   fecha: string, hoyF: string, hechos: Set<string>, rutina: RutinaItem[], dias: Dia[],
+  feriados: Feriados = SIN_FERIADOS,
 ): EstadoDia {
-  // Entrenar un día de descanso también suma: el esfuerzo cuenta igual.
+  // Entrenar un día de descanso (o un feriado) también suma: el esfuerzo cuenta igual.
   if (hechos.has(fecha)) return 'hecho'
-  if (!tocaEntrenar(fecha, rutina, dias)) return 'descanso'
+  if (!tocaEntrenar(fecha, rutina, dias, feriados)) return 'descanso'
   if (fecha > hoyF) return 'futuro'
   return fecha === hoyF ? 'pendiente' : 'perdido'
 }
@@ -268,24 +301,31 @@ export interface Racha {
  * Recorre desde el primer día entrenado hasta hoy. Se juzga con la rutina base
  * de ahora: es la única que se guarda, y para una racha alcanza.
  */
-export function racha(hoyF: string, sesiones: Sesion[], rutina: RutinaItem[], dias: Dia[]): Racha {
+export function racha(hoyF: string, sesiones: Sesion[], rutina: RutinaItem[], dias: Dia[], feriados: Feriados = SIN_FERIADOS): Racha {
   const hechos = diasEntrenados(sesiones)
-  const hoyE = estadoDelDia(hoyF, hoyF, hechos, rutina, dias)
+  const hoyE = estadoDelDia(hoyF, hoyF, hechos, rutina, dias, feriados)
   const primero = [...hechos].filter(f => f <= hoyF).sort()[0]
   if (!primero) return { dias: 0, mejor: 0, hoy: hoyE }
 
   let actual = 0
   let mejor = 0
   for (let f = primero; f <= hoyF; f = sumarDias(f, 1)) {
-    const e = estadoDelDia(f, hoyF, hechos, rutina, dias)
+    const e = estadoDelDia(f, hoyF, hechos, rutina, dias, feriados)
     if (e === 'hecho') mejor = Math.max(mejor, ++actual)
     else if (e === 'perdido') actual = 0
   }
   return { dias: actual, mejor, hoy: hoyE }
 }
 
-/** Cuánto arde la mascota: 0 apagada, 4 en su máximo. */
-export const nivelRacha = (d: number) => (d === 0 ? 0 : d < 3 ? 1 : d < 7 ? 2 : d < 14 ? 3 : 4)
+/** Desde cuántos días de racha arranca cada nivel de la mascota (el índice es el nivel). */
+export const UMBRALES_RACHA = [0, 1, 3, 7, 14, 21, 30, 60, 100, 365] as const
+
+/** Cuánto arde la mascota: 0 apagada, 9 en su máximo (un año o más). */
+export const nivelRacha = (d: number) => {
+  let n = 0
+  for (let i = 1; i < UMBRALES_RACHA.length; i++) if (d >= UMBRALES_RACHA[i]) n = i
+  return n
+}
 
 export interface DiaDeLaSemana {
   fecha: string
@@ -296,14 +336,17 @@ export interface DiaDeLaSemana {
   orden: number
 }
 
-export function semanaDeRacha(hoyF: string, sesiones: Sesion[], rutina: RutinaItem[], dias: Dia[]): DiaDeLaSemana[] {
+/** `semana`: cualquier fecha de la semana a mostrar (por defecto, la de hoy). */
+export function semanaDeRacha(
+  hoyF: string, sesiones: Sesion[], rutina: RutinaItem[], dias: Dia[], feriados: Feriados = SIN_FERIADOS, semana: string = hoyF,
+): DiaDeLaSemana[] {
   const hechos = diasEntrenados(sesiones)
-  const lunes = lunesDe(hoyF)
+  const lunes = lunesDe(semana)
   const primero = [...hechos].sort()[0]
   let n = 0
   return ([1, 2, 3, 4, 5, 6, 7] as DiaSemana[]).map(d => {
     const fecha = sumarDias(lunes, d - 1)
-    const e = estadoDelDia(fecha, hoyF, hechos, rutina, dias)
+    const e = estadoDelDia(fecha, hoyF, hechos, rutina, dias, feriados)
     const estado = e === 'perdido' && (!primero || fecha < primero) ? 'previo' : e
     return { fecha, dia: d, estado, orden: estado === 'hecho' ? ++n : 0 }
   })

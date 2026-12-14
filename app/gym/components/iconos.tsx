@@ -141,6 +141,18 @@ export const IcoChevron = ({ abierto = false, ...p }: P & { abierto?: boolean })
   </Base>
 )
 
+export const IcoCandado = (p: P) => (
+  <Base {...p}>
+    <rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5" /><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" /><path d="M12 14.5v2.5" />
+  </Base>
+)
+
+export const IcoNota = (p: P) => (
+  <Base {...p}>
+    <path d="M14 3H6.5A2.5 2.5 0 0 0 4 5.5v13A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V9Z" /><path d="M14 3v6h6" /><path d="M8 13h8M8 17h5" />
+  </Base>
+)
+
 export const IcoFlechaDer = (p: P) => (
   <Base {...p}><path d="M4 12h15M13 6l6 6-6 6" /></Base>
 )
