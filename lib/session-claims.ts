@@ -27,8 +27,22 @@ function b64ToText(b64: string): string {
   return new TextDecoder().decode(bytes)
 }
 
-/** `sb-<ref>-auth-token`, y sus trozos `.0`, `.1`… cuando no entra en una cookie. */
-const AUTH_COOKIE = /^sb-.+-auth-token(?:\.(\d+))?$/
+/**
+ * `sb-<ref>-auth-token`, y sus trozos `.0`, `.1`… cuando no entra en una cookie.
+ *
+ * Solo la del proyecto de este Hub: en localhost las cookies no distinguen
+ * puerto, y otra app con otro proyecto de Supabase deja su propia
+ * `sb-<otro>-auth-token`. Aceptarla por forma hacía creer que había sesión
+ * cuando no la había: /login mandaba al inicio y cada mini-app también, sin
+ * forma de llegar al formulario. El ref sale de la misma URL que usa el cliente
+ * (y que auth-js usa para nombrar la cookie); si faltara, se cae a la forma.
+ */
+const REF = (() => {
+  try { return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').hostname.split('.')[0] } catch { return null }
+})()
+const AUTH_COOKIE = REF
+  ? new RegExp(`^sb-${REF.replace(/[^a-z0-9]/gi, '')}-auth-token(?:\\.(\\d+))?$`)
+  : /^sb-.+-auth-token(?:\.(\d+))?$/
 
 /**
  * Decodifica los claims de un access token que ya se tiene en la mano.
@@ -63,8 +77,8 @@ export function parseSessionClaims(accessToken: string): SessionClaims | null {
  * snapshot como el gate llegarían después del primer frame y no habrían servido
  * de nada.
  *
- * La cookie se busca por forma y no por nombre exacto para no depender de tener
- * la URL del proyecto disponible en el bundle del navegador.
+ * La cookie se busca por el nombre que le da auth-js a la del proyecto (ver
+ * AUTH_COOKIE): la de otra app en el mismo localhost no cuenta.
  *
  * No mira `exp` a propósito: un token vencido pero renovable trae los mismos
  * claims que el que va a llegar, y <SessionKeeper/> ya lo está refrescando de
@@ -99,5 +113,22 @@ export function readSessionClaims(): SessionClaims | null {
     return parseSessionClaims(token)
   } catch {
     return null
+  }
+}
+
+/**
+ * Borra la cookie de sesión (y sus trozos) cuando ya se sabe que no sirve.
+ *
+ * `readSessionClaims()` no verifica nada, así que una cookie de una sesión
+ * revocada en el servidor —sin vencer todavía, por eso auth-js no intenta
+ * renovarla ni la tira— seguía diciendo "hay sesión": /login mandaba a la
+ * portada, la portada (que sí verifica) mostraba "Inicia sesión", y así en
+ * círculo, sin forma de llegar al formulario. Quien comprueba que la sesión
+ * no vale llama a esto y corta el círculo.
+ */
+export function clearSessionCookies(): void {
+  for (const cookie of document.cookie.split('; ')) {
+    const nombre = cookie.slice(0, cookie.indexOf('='))
+    if (AUTH_COOKIE.test(nombre)) document.cookie = `${nombre}=; Max-Age=0; path=/`
   }
 }

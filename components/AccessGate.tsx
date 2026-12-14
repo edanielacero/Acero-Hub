@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { parseSessionClaims, readSessionClaims } from '@/lib/session-claims'
+import { clearSessionCookies, parseSessionClaims, readSessionClaims } from '@/lib/session-claims'
 import { createClient } from '@/lib/supabase'
 
 /**
@@ -63,6 +63,14 @@ export function AccessGate({ project, children }: { project: string; children: R
     void (async () => {
       const { data } = await createClient().auth.refreshSession()
       if (!vivo) return
+
+      // No se pudo renovar: la sesión ya no existe. Al inicio solo daría
+      // vueltas; lo que corresponde es limpiar y pedir que entre de nuevo.
+      if (!data.session) {
+        clearSessionCookies()
+        router.replace('/login')
+        return
+      }
 
       const frescos = data.session ? parseSessionClaims(data.session.access_token) : null
       if (frescos?.projects.includes(project)) {

@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase'
 import ProjectCard from '@/components/ProjectCard'
 import ProfileMenu from '@/components/ProfileMenu'
 import { PROJECT_ASSETS } from '@/lib/project-assets'
+import { clearSessionCookies, readSessionClaims } from '@/lib/session-claims'
 
 /**
  * Portada del Hub. Es un componente de cliente para que la ruta se sirva
@@ -79,7 +80,11 @@ export default function Home() {
 
       aplicar(data?.claims as Claims | undefined)
       setReady(true)
-      if (!data?.claims) return
+      if (!data?.claims) {
+        // Cookie de una sesión que ya no vale: si quedara, /login la tomaría por buena.
+        if (readSessionClaims()) clearSessionCookies()
+        return
+      }
       await renovar()
       if (!vivo) return
 

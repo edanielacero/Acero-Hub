@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
-import { readSessionClaims } from '@/lib/session-claims'
+import { clearSessionCookies, readSessionClaims } from '@/lib/session-claims'
 import { useRouter } from 'next/navigation'
 
 export default function LoginPage() {
@@ -12,10 +12,21 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const router = useRouter()
 
-  // Antes lo hacía proxy.ts: quien ya tiene sesión no ve el formulario. Se lee
-  // de la cookie, sin red — mismo criterio que <AccessGate>.
+  // Quien ya tiene sesión no ve el formulario. La cookie sola no alcanza: una
+  // sesión revocada en el servidor la deja puesta, y mandar al inicio con ella
+  // dejaba a la persona dando vueltas sin poder entrar. Se verifica (getClaims
+  // es local mientras el token no venza) y, si no vale, se limpia y se queda acá.
   useEffect(() => {
-    if (readSessionClaims()) router.replace('/')
+    if (!readSessionClaims()) return
+    let vivo = true
+    const supabase = createClient()
+    void supabase.auth.getClaims().then(async ({ data }) => {
+      if (!vivo) return
+      if (data?.claims) { router.replace('/'); return }
+      await supabase.auth.signOut({ scope: 'local' })
+      clearSessionCookies()
+    })
+    return () => { vivo = false }
   }, [router])
 
   const handleLogin = async (e: React.FormEvent) => {
