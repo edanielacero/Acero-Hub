@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { GymLink, useGymPath } from '../router'
 
 const TABS: { href: string; nombre: string; icono: ReactNode }[] = [
@@ -24,35 +24,60 @@ const TABS: { href: string; nombre: string; icono: ReactNode }[] = [
   },
 ]
 
-/** Barra de abajo: ícono y palabra. La activa va en azul. */
+/**
+ * Barra de abajo flotante, de vidrio, con una pastilla que se desliza a la
+ * pestaña activa. Mismo diseño que la de Finanzas (documentos/design/
+ * liquid-glass-menu.md), con los colores de Gym.
+ */
 export function TabBar() {
   const path = useGymPath().replace(/\/$/, '') || '/gym'
+  // Ajustes sigue marcada dentro de sus pantallas (/gym/ajustes/rutina).
+  const activa = TABS.find(t => path === t.href || (t.href !== '/gym' && path.startsWith(`${t.href}/`)))?.href ?? null
+
+  const navRef = useRef<HTMLElement | null>(null)
+  const tabRefs = useRef<Record<string, HTMLAnchorElement | null>>({})
+  const [pill, setPill] = useState({ x: 0, w: 0, visible: false })
+
+  // Se mide antes del pintado (si no, la pastilla salta desde x=0 al cargar).
+  // getBoundingClientRect + clientLeft: no depende de bordes ni paddings fijos.
+  useLayoutEffect(() => {
+    const medir = () => {
+      const nav = navRef.current
+      const el = activa ? tabRefs.current[activa] : null
+      if (!nav || !el) { setPill(p => (p.visible ? { ...p, visible: false } : p)); return }
+      const n = nav.getBoundingClientRect(), t = el.getBoundingClientRect()
+      setPill({ x: t.left - n.left - nav.clientLeft, w: t.width, visible: true })
+    }
+    medir()
+    window.addEventListener('resize', medir)
+    return () => window.removeEventListener('resize', medir)
+  }, [activa])
 
   return (
-    <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--gym-borde)] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
-      aria-label="Secciones"
-    >
-      <div className="mx-auto grid max-w-md grid-cols-3">
-        {TABS.map(t => {
-          // Ajustes sigue marcada dentro de sus pantallas (/gym/ajustes/rutina).
-          const activa = path === t.href || (t.href !== '/gym' && path.startsWith(`${t.href}/`))
-          return (
-            <GymLink
-              key={t.href}
-              href={t.href}
-              aria-current={activa ? 'page' : undefined}
-              className={`flex h-[62px] flex-col items-center justify-center gap-1 ${activa ? 'text-[var(--gym-azul)]' : 'text-[var(--gym-tinta-3)]'}`}
-            >
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                strokeWidth={activa ? 2.3 : 1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                {t.icono}
-              </svg>
-              <span className={`text-[12px] ${activa ? 'font-bold' : 'font-medium'}`}>{t.nombre}</span>
-            </GymLink>
-          )
-        })}
-      </div>
+    <nav ref={navRef} className="gym-tabbar" aria-label="Secciones">
+      <span
+        className="gym-tab-pill"
+        aria-hidden
+        style={{ transform: `translateX(${pill.x}px)`, width: pill.w, opacity: pill.visible ? 1 : 0 }}
+      />
+      {TABS.map(t => {
+        const esta = t.href === activa
+        return (
+          <GymLink
+            key={t.href}
+            href={t.href}
+            ref={el => { tabRefs.current[t.href] = el }}
+            aria-current={esta ? 'page' : undefined}
+            className={`gym-tabbar-tab ${esta ? 'gym-tabbar-tab-activa' : ''}`}
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth={esta ? 2.2 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              {t.icono}
+            </svg>
+            <span className="gym-tabbar-label">{t.nombre}</span>
+          </GymLink>
+        )
+      })}
     </nav>
   )
 }

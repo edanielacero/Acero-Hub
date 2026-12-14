@@ -73,13 +73,12 @@ body:has(#gym-root) {
   --gym-morado-3: #F0B0FF;
   --gym-morado-luz: #C47EFF;
   --gym-morado-sombra: #5E14A8;
-  --gym-dios-1: #DCE3F7;     /* 365 días o más: blanco de mármol */
-  --gym-dios-2: #F3F6FF;
-  --gym-dios-3: #FFFFFF;
-  --gym-dios-luz: #FFFFFF;
-  --gym-dios-sombra: #9EAED6;
-  --gym-dios-nube: #C6D5F4;   /* el celeste de abajo de la nube */
-  --gym-dios-nube-2: #D9E4FA; /* las bolitas de atrás */
+  --gym-dios-1: #6FC3F0;     /* 365 días o más: celeste, como una llama de gas */
+  --gym-dios-2: #8A8EEA;     /* el medio tira a violeta */
+  --gym-dios-3: #EAF8FF;     /* el corazón, casi blanco */
+  --gym-dios-luz: #B8E6FB;
+  --gym-dios-sombra: #3F72C6;
+  --gym-dios-halo: #8ED6F7;  /* aura, rayos y destellos */
   --gym-brasa:   #CBD2E0;   /* apagada */
   --gym-humo:    #AEB7CB;
   --gym-sombra:  rgba(11, 20, 48, 0.12);
@@ -423,3 +422,73 @@ body:has(#gym-root) {
 .gym-interruptor[aria-checked='true'] { background: var(--gym-azul); }
 .gym-interruptor[aria-checked='true']::after { transform: translateX(20px); }
 .gym-interruptor:disabled { opacity: 0.6; }
+
+/* ── Barra de abajo: vidrio flotante con pastilla deslizante ──
+   Mismo diseño que la de Finanzas (documentos/design/liquid-glass-menu.md),
+   con los colores de Gym. Vidrio claro con un velo de luz arriba, filo de luz
+   y sombra suave: flota sobre el contenido en vez de ser una franja pegada. */
+.gym-tabbar {
+  position: fixed;
+  bottom: max(4px, calc(env(safe-area-inset-bottom) / 2));
+  left: 20px;
+  right: 20px;
+  max-width: 440px;
+  margin-inline: auto;
+  display: flex;
+  justify-content: space-evenly;
+  padding: 8px;
+  border-radius: 999px;
+  background:
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.28)),
+    rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(30px) saturate(180%) brightness(1.06);
+  -webkit-backdrop-filter: blur(30px) saturate(180%) brightness(1.06);
+  border: 0.5px solid rgba(255, 255, 255, 0.7);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(11, 20, 48, 0.05),
+    0 8px 32px rgba(11, 20, 48, 0.12),
+    0 2px 8px rgba(11, 20, 48, 0.06);
+  z-index: 40;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .gym-tabbar { background: rgba(255, 255, 255, 0.96); }
+}
+/* El bloque contenedor es el padding box de la barra: top 8px = su padding. */
+.gym-tab-pill {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  height: 52px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gym-azul) 11%, transparent);
+  transition: transform 0.4s cubic-bezier(0.32, 1.2, 0.4, 1), opacity 0.2s ease;
+  pointer-events: none;
+}
+.gym-tabbar-tab {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1 1 0;
+  max-width: 120px;
+  height: 52px;               /* igual que .gym-tab-pill */
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 999px;
+  color: var(--gym-tinta-2);
+  transition: color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.gym-tabbar-tab-activa { color: var(--gym-azul); }
+.gym-tabbar-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+.gym-tabbar-tab-activa .gym-tabbar-label { font-weight: 700; }
+@media (prefers-reduced-motion: reduce) {
+  .gym-tab-pill { transition: none; }
+}

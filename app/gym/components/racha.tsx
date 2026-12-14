@@ -9,12 +9,10 @@ import { useId, type CSSProperties, type ReactNode } from 'react'
 
 /** Silueta de llama: una lengua a la izquierda y la punta alta a la derecha. */
 const LLAMA = 'M60 132C31 132 16 112 19 88C21 70 33 60 37 42C45 53 48 61 50 67C52 46 61 26 73 8C75 31 89 43 96 59C104 76 104 93 100 105C95 122 82 132 60 132Z'
-
-/**
- * La llama del dios con mandíbula de galán: en vez de la base redonda, una
- * quijada cuadrada y ancha que baja en un mentón grande, apoyado sobre el pecho.
- */
-const LLAMA_MANDIBULA = 'M44 141C40 141 38 140 36 138L22 124C19 118 18 106 19 90C21 70 33 60 37 42C45 53 48 61 50 67C52 46 61 26 73 8C75 31 89 43 96 59C104 76 103 94 101 104C100 114 99 119 98 124L84 138C82 140 80 141 76 141Z'
+/** La del dios: tres lenguas, la del medio la más alta (como una llama de gas). */
+const LLAMA_3 = 'M60 132C31 132 16 112 19 88C20.5 72 28 60 31 41C39 51 43 59 45 66C47 44 53 25 60 5C67 25 73 44 75 66C77 59 81 51 89 41C92 60 99.5 72 101 88C104 112 89 132 60 132Z'
+/** La silueta según el nivel: tres lenguas para el dios, dos para el resto. */
+const siluetaDe = (n: number) => (n >= 9 ? LLAMA_3 : LLAMA)
 
 /** La misma silueta, achicada hacia la base: así las capas quedan apoyadas. */
 const capa = (k: number) => `translate(60 132) scale(${k}) translate(-60 -132)`
@@ -35,7 +33,7 @@ const FISICO = [
   { tam: 0.9, brazo: 11, biceps: 9.5, flexiona: true },
 ] as const
 
-type Pose = 'dobleBiceps' | 'dorsales' | 'masMuscular' | 'meditando'
+type Pose = 'dobleBiceps' | 'dorsales' | 'masMuscular' | 'mensPhysique'
 type NivelConCuerpo = 5 | 6 | 7 | 8 | 9
 
 /**
@@ -47,8 +45,8 @@ const CULTURISTA: Record<NivelConCuerpo, { pose: Pose; ancho: number; abdominale
   5: { pose: 'dobleBiceps', ancho: 0.86, abdominales: false },
   6: { pose: 'dorsales', ancho: 0.95, abdominales: true },
   7: { pose: 'dobleBiceps', ancho: 1.02, abdominales: true },
-  8: { pose: 'masMuscular', ancho: 1.08, abdominales: true },
-  9: { pose: 'meditando', ancho: 1.12, abdominales: true },
+  8: { pose: 'mensPhysique', ancho: 1.08, abdominales: true },
+  9: { pose: 'masMuscular', ancho: 1.18, abdominales: true },
 }
 
 export const NIVEL_MAXIMO = 9
@@ -61,7 +59,7 @@ const ESPEJO_X = 'matrix(-1 0 0 1 120 0)'
  *   sol    (1 a 13 días)    amarillo y naranja claro: recién se enciende.
  *   fuego  (14 a 99 días)   el fuego rojo y naranja.
  *   morado (100 a 364 días) el fuego que ya no es de este mundo.
- *   dios   (365 días o más) blanco, como de mármol, con aura dorada.
+ *   dios   (365 días o más) celeste, como una llama de gas, con tres lenguas.
  * Lo dorado (corona y hebilla) no cambia nunca.
  *   1 por fuera · 2 en el medio · 3 el corazón · luz y sombra: los músculos ·
  *   halo: el brillo de atrás, los rayos y las chispas.
@@ -73,7 +71,7 @@ const paleta = (p: Paleta) => ({
   '--chispa-3': `var(--gym-${p}-3)`,
   '--chispa-luz': `var(--gym-${p}-luz)`,
   '--chispa-sombra': `var(--gym-${p}-sombra)`,
-  '--chispa-halo': p === 'dios' ? 'var(--gym-oro)' : `var(--gym-${p}-3)`,
+  '--chispa-halo': p === 'dios' ? 'var(--gym-dios-halo)' : `var(--gym-${p}-3)`,
 }) as CSSProperties
 const PALETAS = { sol: paleta('sol'), fuego: paleta('fuego'), morado: paleta('morado'), dios: paleta('dios') }
 const paletaDe = (n: number) =>
@@ -90,8 +88,8 @@ const CABEZA = 'translate(60 70) scale(0.5) translate(-60 -132)'
  *   1 bracitos sueltos · 2 flexiona · 3 vincha y ceño (hasta acá, amarillo)
  *   4 fuego de verdad y chispas · 5 le sale cuerpo y hace doble bíceps
  *   6 abdominales, cinturón de campeón y abre dorsales · 7 doble bíceps enorme
- *   y rayos · 8 la pose "más muscular", corona y fuego morado
- *   9 un año: blanco, enorme, medita sobre una nube con aureola.
+ *   y rayos · 8 fuego morado, lentes de sol y la pose de Men's Physique
+ *   9 un año: blanco, el más musculoso, con lentes y la pose "más muscular".
  *
  * La llama va en degradé; el cuerpo, en tonos planos de luz y sombra para que
  * se marquen los músculos.
@@ -115,6 +113,9 @@ export function Mascota({ nivel, className = '' }: { nivel: number; className?: 
   const n = Math.min(Math.max(nivel, 1), NIVEL_MAXIMO)
   const id = (s: string) => `${clip}-${s}`
   const dios = n >= 9
+  const silueta = siluetaDe(n)
+  /** Lentes de sol desde el 8: tapan los ojos, así que no van cejas ni vincha. */
+  const lentes = n >= 8
   const rayos = dios ? 9 : 7
 
   /** La llama con cara: el cuerpo entero hasta el 4, la cabeza desde el 5. */
@@ -122,22 +123,20 @@ export function Mascota({ nivel, className = '' }: { nivel: number; className?: 
     <>
       {/* Degradés en vez de capas planas: más claro abajo, donde arde más. */}
       <g className="gym-flama">
-        {/* El dios arde más: la misma llama, repetida más grande detrás, con las puntas doradas. */}
-        {dios && <path d={LLAMA} transform={agranda(1.34, 1.1)} fill={`url(#${id('lengua')})`} />}
-        {dios && <path d={LLAMA} transform={agranda(1.16, 1.05)} fill={`url(#${id('lengua-2')})`} />}
-        {/* La sombra del mentón sobre el pecho: separa la quijada del cuerpo, que es igual de blanco. */}
-        {dios && <path d={LLAMA_MANDIBULA} transform="translate(0 6)" fill="var(--chispa-sombra)" opacity="0.55" />}
+        {/* El dios arde más: la misma llama, repetida más grande detrás, en celeste más claro. */}
+        {dios && <path d={silueta} transform={agranda(1.34, 1.1)} fill={`url(#${id('lengua')})`} />}
+        {dios && <path d={silueta} transform={agranda(1.16, 1.05)} fill={`url(#${id('lengua-2')})`} />}
         <path
-          d={dios ? LLAMA_MANDIBULA : LLAMA} fill={`url(#${id('llama')})`}
+          d={silueta} fill={`url(#${id('llama')})`}
           stroke={dios ? 'var(--chispa-sombra)' : undefined} strokeWidth={dios ? 2.6 : undefined} strokeLinejoin="round"
         />
         {/* La animación va en un <g> propio: un transform de CSS pisaría el del atributo. */}
-        <g className="gym-flama-2"><path d={LLAMA} transform={capa(0.72)} fill={`url(#${id('medio')})`} /></g>
-        {n >= 2 && <g className="gym-flama-3"><path d={LLAMA} transform={capa(0.48)} fill={`url(#${id('corazon')})`} /></g>}
+        <g className="gym-flama-2"><path d={silueta} transform={capa(0.72)} fill={`url(#${id('medio')})`} /></g>
+        {n >= 2 && <g className="gym-flama-3"><path d={silueta} transform={capa(0.48)} fill={`url(#${id('corazon')})`} /></g>}
       </g>
 
-      {/* Vincha de entrenar, recortada a la silueta de la llama. El dios ya no la necesita. */}
-      {n >= 3 && !dios && (
+      {/* Vincha de entrenar, recortada a la silueta de la llama. Con lentes ya no la usa. */}
+      {n >= 3 && !lentes && (
         <g>
           <g clipPath={`url(#${clip})`}>
             <path d="M10 79 Q60 71 110 79 L110 88 Q60 80 10 88 Z" fill="var(--gym-azul)" />
@@ -148,49 +147,15 @@ export function Mascota({ nivel, className = '' }: { nivel: number; className?: 
         </g>
       )}
 
-      {/* Corona, calzada en la punta de la llama. */}
-      {n === 8 && (
-        <g transform="rotate(10 73 12) translate(73 14) scale(1.7) translate(-73 -14)">
-          <path d="M62 19 L62 7 L67.5 12.5 L73 3 L78.5 12.5 L84 7 L84 19 Z" fill="var(--gym-oro)" stroke="var(--gym-tinta)" strokeWidth="1.5" strokeLinejoin="round" />
-          <circle cx="73" cy="15" r="2" fill="var(--gym-azul)" />
-          <circle cx="66" cy="15.5" r="1.4" fill="var(--gym-fuego-1)" />
-          <circle cx="80" cy="15.5" r="1.4" fill="var(--gym-fuego-1)" />
-        </g>
-      )}
-
-      {/* Cara. El dios es un galán: cejas gruesas y bajas, párpados caídos con
-          la mirada de reojo, nariz larga, pómulos, media sonrisa y barbilla
-          partida. El resto, ojos grandes y redondos. */}
-      {dios ? (
+      {/* Cara: ojos grandes y redondos. Desde el 8 los tapan unos lentes de sol. */}
+      {lentes ? (
         <g>
-          {/* El modelado va en sombras suaves, no en líneas (las líneas parecen
-              arrugas): hundido bajo los pómulos, cuencas, un lado de la nariz,
-              bajo el labio y el hoyuelo de la barbilla. */}
-          <g clipPath={`url(#${id('rostro')})`} filter={`url(#${id('difumina')})`} fill="var(--chispa-sombra)">
-            <ellipse cx="36" cy="116" rx="3.4" ry="12" transform="rotate(-32 36 116)" opacity="0.45" />
-            <ellipse cx="84" cy="116" rx="3.4" ry="12" transform="rotate(32 84 116)" opacity="0.45" />
-            <ellipse cx="48" cy="96.5" rx="9.5" ry="3.6" opacity="0.3" />
-            <ellipse cx="72" cy="96.5" rx="9.5" ry="3.6" opacity="0.3" />
-            <ellipse cx="61.8" cy="103" rx="2" ry="9" opacity="0.55" />
-            <ellipse cx="61" cy="126.5" rx="6" ry="1.8" opacity="0.6" />
-            <ellipse cx="60" cy="136" rx="1.6" ry="3.6" opacity="1" />
-          </g>
-          {/* Brillo en los pómulos y la barbilla. */}
-          <g filter={`url(#${id('difumina')})`} fill="#fff" opacity="0.9">
-            <ellipse cx="41" cy="108" rx="5.5" ry="2.6" />
-            <ellipse cx="79" cy="108" rx="5.5" ry="2.6" />
-            <ellipse cx="60" cy="132" rx="5" ry="2.4" />
-          </g>
-          {/* Ojos: el blanco a medias, el iris mirando de costado y el párpado encima. */}
-          <path d="M41 99 Q48 105.5 55 99 Z M65 99 Q72 105.5 79 99 Z" fill="#fff" />
-          <path d="M43.2 99 a3.3 3.3 0 0 0 6.6 0 Z M67.2 99 a3.3 3.3 0 0 0 6.6 0 Z" fill="var(--gym-tinta)" />
-          <path d="M40 99.5 Q48 95.5 56 99.2 M64 99.2 Q72 95.5 80 99.5" fill="none" stroke="var(--gym-tinta)" strokeWidth="3.4" strokeLinecap="round" />
-          {/* Cejas gruesas, rectas y bajas, casi pegadas al párpado. */}
-          <path d="M37 92 Q46 88.5 56.5 91.5 L56 94.2 Q46 91.8 37.6 94.8 Z M83 92 Q74 88.5 63.5 91.5 L64 94.2 Q74 91.8 82.4 94.8 Z" fill="var(--gym-tinta)" />
-          {/* Nariz larga y recta, con la aleta. */}
-          <path d="M57.8 102.5 Q57.5 106 57.4 109.6 Q57.2 112.4 59.8 112.6 Q61.8 112.7 62.8 111.4" fill="none" stroke="var(--gym-tinta)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-          {/* Media sonrisa: sube de un solo lado. */}
-          <path d="M51.5 119.6 Q59.5 121.6 68.5 118.8 Q71 117.8 72 115.6" fill="none" stroke="var(--gym-tinta)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+          {/* Montura: una barra arriba que hace de ceja, dos lentes anchos y el puente. */}
+          <path d="M35.5 91.5 Q60 88 84.5 91.5 L84 95 Q60 92 36 95 Z" fill="var(--gym-tinta)" />
+          <path d="M37.5 93.5 L57 93.5 Q57.5 104 50.5 106.6 Q42 108.6 38.6 101.5 Z M82.5 93.5 L63 93.5 Q62.5 104 69.5 106.6 Q78 108.6 81.4 101.5 Z" fill="var(--gym-tinta)" />
+          <path d="M56 95.5 Q60 93.6 64 95.5" fill="none" stroke="var(--gym-tinta)" strokeWidth="2.4" />
+          {/* El reflejo en diagonal: lo que hace que se lean como vidrio. */}
+          <path d="M42 96.5 L46.5 96.5 L41.8 103.4 Q40.5 101.5 40.2 99.4 Z M66.5 96.5 L71 96.5 L66.4 103.6 Q65 102 64.6 99.6 Z" fill="#fff" opacity="0.55" />
         </g>
       ) : (
         <g className="gym-ojos">
@@ -200,12 +165,11 @@ export function Mascota({ nivel, className = '' }: { nivel: number; className?: 
           <circle cx="73" cy="97" r="2" fill="#fff" />
         </g>
       )}
-      {n >= 3 && !dios && (
+      {n >= 3 && !lentes && (
         <path d="M41 89.5 L55 92.5 M79 89.5 L65 92.5" fill="none" stroke="var(--gym-tinta)" strokeWidth="3" strokeLinecap="round" />
       )}
-      {!dios && (
-        <path d={n >= 3 ? 'M50 111q10 11 20 0' : 'M52 112q8 6 16 0'} fill="none" stroke="var(--gym-tinta)" strokeWidth="3.2" strokeLinecap="round" />
-      )}
+      {/* Con lentes sonríe de costado, canchero. */}
+      <path d={lentes ? 'M50 113q9 6 19 -2' : n >= 3 ? 'M50 111q10 11 20 0' : 'M52 112q8 6 16 0'} fill="none" stroke="var(--gym-tinta)" strokeWidth="3.2" strokeLinecap="round" />
     </>
   )
 
@@ -230,13 +194,11 @@ export function Mascota({ nivel, className = '' }: { nivel: number; className?: 
   return (
     <svg viewBox="0 0 120 140" className={className} style={paletaDe(n)} role="img" aria-label={`Chispa, encendida (nivel ${n})`}>
       <defs>
-        <clipPath id={clip}><path d={LLAMA} /></clipPath>
+        <clipPath id={clip}><path d={silueta} /></clipPath>
         {/* Difumina luces y sombras del cuerpo. En espacio de usuario: un trazo recto tiene
             caja de alto cero, y con la caja del objeto el filtro no se dibujaría. */}
         <filter id={id('suave')} filterUnits="userSpaceOnUse" x="-20" y="-20" width="160" height="180"><feGaussianBlur stdDeviation="0.5" /></filter>
         <clipPath id={id('pierna')}><path d={MUSLO} /><path d={PANTORRILLA} /></clipPath>
-        <clipPath id={id('rostro')}><path d={LLAMA_MANDIBULA} /></clipPath>
-        <filter id={id('difumina')} x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2" /></filter>
         {/* La llama: el corazón claro abajo y el borde de afuera arriba. */}
         <radialGradient id={id('llama')} cx="0.5" cy="0.9" r="0.95" fx="0.5" fy="0.95">
           {parada(0, '3')}{parada(0.42, '2')}{parada(1, '1')}
@@ -251,22 +213,15 @@ export function Mascota({ nivel, className = '' }: { nivel: number; className?: 
         <radialGradient id={id('halo')}>
           {parada(0.35, 'halo', 0.5)}{parada(1, 'halo', 0)}
         </radialGradient>
-        {/* Las llamas de atrás del dios: doradas arriba, blancas abajo. */}
+        {/* Las llamas de atrás del dios: celestes arriba, casi blancas abajo. */}
         <linearGradient id={id('lengua')} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="132">
-          <stop offset="0.1" style={{ stopColor: 'var(--gym-oro)' }} />
-          <stop offset="0.55" stopColor="#FFDC7A" />
-          <stop offset="0.85" stopColor="#FFF1C8" />
-          <stop offset="1" stopColor="#fff" />
+          <stop offset="0.1" style={{ stopColor: 'var(--gym-dios-1)' }} />
+          <stop offset="0.6" style={{ stopColor: 'var(--gym-dios-luz)' }} />
+          <stop offset="1" style={{ stopColor: 'var(--gym-dios-3)' }} />
         </linearGradient>
         <linearGradient id={id('lengua-2')} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="132">
-          <stop offset="0.1" stopColor="#FFE594" />
-          <stop offset="0.6" stopColor="#FFF4D6" />
-          <stop offset="1" stopColor="#fff" />
-        </linearGradient>
-        {/* Uno solo para toda la nube (no por bolita): así se funden sin costuras. */}
-        <linearGradient id={id('nube')} gradientUnits="userSpaceOnUse" x1="0" y1="102" x2="0" y2="138">
-          <stop offset="0.25" stopColor="#fff" />
-          <stop offset="1" style={{ stopColor: 'var(--gym-dios-nube)' }} />
+          <stop offset="0.1" style={{ stopColor: 'var(--gym-dios-luz)' }} />
+          <stop offset="1" style={{ stopColor: 'var(--gym-dios-3)' }} />
         </linearGradient>
         {/* El contorno del dios: sin él, blanco sobre una tarjeta blanca se pierde. */}
         <filter id={id('contorno')} x="-10%" y="-10%" width="120%" height="120%">
@@ -292,7 +247,7 @@ export function Mascota({ nivel, className = '' }: { nivel: number; className?: 
       {n <= 4
         ? <Llamita n={n} suave={`url(#${id('suave')})`}>{llama}</Llamita>
         : (
-          <Culturista n={n as NivelConCuerpo} contorno={dios ? `url(#${id('contorno')})` : undefined} nube={`url(#${id('nube')})`} suave={`url(#${id('suave')})`} recorte={`url(#${id('pierna')})`}>
+          <Culturista n={n as NivelConCuerpo} contorno={dios ? `url(#${id('contorno')})` : undefined} suave={`url(#${id('suave')})`} recorte={`url(#${id('pierna')})`}>
             {llama}
           </Culturista>
         )}
@@ -343,7 +298,7 @@ const BRILLO = { fill: 'none', stroke: LUZ, strokeWidth: 2.6, strokeLinecap: 'ro
  * rellenas en vez de trazos: así el bíceps tiene pico y el antebrazo se afina.
  * Las luces y sombras van dentro de `<g filter={s}>`, difuminadas.
  */
-const brazos = (s: string): Record<Pose, ReactNode> => ({
+const brazos = (s: string): Record<Exclude<Pose, 'mensPhysique'> | 'cintura', ReactNode> => ({
   // Codos a la altura de los hombros y los puños arriba.
   dobleBiceps: (
     <g>
@@ -371,40 +326,75 @@ const brazos = (s: string): Record<Pose, ReactNode> => ({
     </g>
   ),
   // "Más muscular": trapecios arriba, brazos adelante y los puños en el ombligo.
+  // Brazo grueso: tríceps abultado hacia afuera y bíceps adelante, separados.
   masMuscular: (
     <g>
       <path d="M52 59 C45 52 37 57 35.5 64 L52 67 Z" fill={BASE} />
       <g filter={s}><path d="M49.5 59 C45 56.5 40.5 58.5 39 62" {...BRILLO} /></g>
-      <path d="M35 65 C27 71 26.5 83 31.5 90.5 L40 88.5 C37.5 82 37.5 75 41 70 Z" fill={BASE} />
-      <g filter={s}><ellipse cx="33.2" cy="78" rx="2.7" ry="5.8" transform="rotate(-8 33.2 78)" fill={LUZ} /></g>
-      <path d="M31.5 88 C38 95.5 48 97.5 55 95.5 L55 89 C48 90.5 41.5 88.5 38.5 84 Z" fill={BASE} />
-      <g filter={s}><path d="M35.5 90.5 C40 93.5 46 94.6 50.5 94.2" {...HUECO} /></g>
+      <path d="M35 64 C24.5 68 21.5 79 23.6 87.5 C25 90.5 29 91.5 33 90.6 L40.3 87.2 C36.4 82.5 36.2 75.5 41 70 Z" fill={BASE} />
+      <g filter={s}>
+        <ellipse cx="33.6" cy="78.2" rx="3.6" ry="6.6" transform="rotate(-6 33.6 78.2)" fill={LUZ} />
+        <ellipse cx="26.2" cy="79.5" rx="1.9" ry="5.2" transform="rotate(8 26.2 79.5)" fill={LUZ} />
+        <path d="M30.2 70.5 C28.6 76 28.8 82 30.4 86.5" {...HUECO} />
+      </g>
+      {/* El antebrazo nace sobre el borde de afuera del brazo y sigue su curva: así el
+          codo queda redondo, sin escalón, y no corta el brillo del bíceps. */}
+      <path d="M23 82.2 C23.4 92.5 33 97.8 46 97.8 C49.5 97.8 52.5 97 55 95.5 L55 89 C49.5 90.6 44 90 40.3 87.2 C36 86.8 28 86 23 82.2 Z" fill={BASE} />
+      <g filter={s}>
+        <path d="M27.5 89.5 C30.5 93 35 95 40 95.6" {...BRILLO} />
+        <path d="M35.5 90.5 C40 93.5 46 94.6 50.5 94.2" {...HUECO} />
+      </g>
+      {/* Bordes de adentro: el del brazo baja hasta el codo y el del antebrazo
+          termina justo ahí, en un solo pliegue. */}
+      <path d="M41 70 C36.4 75.5 36.4 82.5 40.3 87.2 C44 90 49.5 90.6 55 89" {...LINEA} />
       <circle cx="55" cy="92.3" r="5" fill={PUNO} />
     </g>
   ),
-  // Medita: brazos sueltos y las manos sobre las rodillas, en mudra.
-  meditando: (
+  // Men's Physique, la mano en la cintura: como "dorsales", pero con más brazo.
+  cintura: (
     <g>
-      <path d="M35 65 C28 71 26.5 83 28.5 92 L36.5 92 C36 84 37 76 40.5 71 Z" fill={BASE} />
-      <g filter={s}><ellipse cx="31.8" cy="78" rx="2.6" ry="6" fill={LUZ} /></g>
-      <path d="M28.5 91.5 C27 98 27 104 28 110 L35.5 110 C36 104 36.5 98 36.5 91.5 Z" fill={BASE} />
-      <g filter={s}><path d="M31.5 95 L31.3 103" {...BRILLO} /></g>
-      {/* Brazalete y muñequera de oro. */}
-      <path d="M28.6 85.2 L37.2 85.2 L37 88.6 L28.8 88.6 Z" fill="var(--gym-oro)" />
-      <path d="M27.9 104.8 L35.9 104.8 L35.8 107.6 L28 107.6 Z" fill="var(--gym-oro)" />
-      <circle cx="31.8" cy="111" r="4.6" fill={PUNO} />
-      <circle cx="31.8" cy="111" r="1.6" {...LINEA} />
+      <path d="M37 71 C27 77 29 89 46 99 L50 86 Z" fill={BASE} />
+      <g filter={s}><path d="M34 80.5 C35 88 40.5 93.5 46 96.5" {...HUECO} /></g>
+      <path d="M37 64 C27 66 19 74 16.5 85 C17 88.5 20.5 91 24.5 90.8 L28.5 90 C31 84 35.5 79.5 41 75.5 Z" fill={BASE} />
+      <g filter={s}>
+        <ellipse cx="29.4" cy="76.4" rx="3.4" ry="6.6" transform="rotate(40 29.4 76.4)" fill={LUZ} />
+        <ellipse cx="21.2" cy="82" rx="1.9" ry="5" transform="rotate(30 21.2 82)" fill={LUZ} />
+        <path d="M33.5 69.5 C28 73 24.5 79 23.5 87" {...HUECO} />
+      </g>
+      <path d="M17 85 C22 94.5 34 99.5 45 101.5 L47 94.5 C40 93 32 89.5 28.5 84 Z" fill={BASE} />
+      <path d="M28.5 84 C32 89.5 40 93 47 94.5" {...LINEA} />
+      <g filter={s}><path d="M23.5 90.5 C29 95 36 97.6 42 98.4" {...BRILLO} /></g>
+      <circle cx="46" cy="98" r="4.6" fill={PUNO} />
     </g>
   ),
 })
 
+/**
+ * El brazo suelto del Men's Physique: cae relajado y un poco abierto, con la
+ * mano abierta a la altura de la cadera. El otro brazo va con la mano en la
+ * cintura (`cintura`), así que esta pose no es simétrica.
+ */
+const brazoSuelto = (s: string) => (
+  <g>
+    <path d="M35 63 C24 66 20 77 22.5 87 C25 90.5 31 91 34.5 88.5 C37.5 82 38 75 41 69.5 Z" fill={BASE} />
+    <g filter={s}>
+      <ellipse cx="32.4" cy="77.5" rx="3.4" ry="6.6" transform="rotate(8 32.4 77.5)" fill={LUZ} />
+      <ellipse cx="25" cy="78.5" rx="1.9" ry="5.4" transform="rotate(6 25 78.5)" fill={LUZ} />
+      <path d="M29 70 C27.4 76 27.5 82 29 87" {...HUECO} />
+    </g>
+    <path d="M22.8 86 C21.5 92 22.2 98 24.2 103 L31.4 103 C32 97 33.5 91.5 34.6 88 Z" fill={BASE} />
+    <g filter={s}><path d="M26.8 91 L26.5 99" {...BRILLO} /></g>
+    <ellipse cx="27.8" cy="106.5" rx="3.8" ry="5.2" fill={PUNO} />
+  </g>
+)
+
 /** El hombro izquierdo del dios: una bola grande con su brillo, por encima del brazo. */
 const hombroDios = (s: string) => (
   <g>
-    <circle cx="35" cy="69" r="9" fill={BASE} />
+    <circle cx="34.5" cy="67.5" r="8" fill={BASE} />
     <g filter={s}>
-      <ellipse cx="33.4" cy="66.6" rx="4.8" ry="3.8" fill={LUZ} />
-      <path d="M28.5 75.5 C32 78.4 37.5 79 41.8 77" {...HUECO} />
+      <ellipse cx="33" cy="65.4" rx="4.4" ry="3.4" fill={LUZ} />
+      <path d="M28.4 73 C31.8 75.6 37 76 41 74.2" {...HUECO} />
     </g>
   </g>
 )
@@ -434,40 +424,6 @@ const piernaDePie = (s: string, recorte: string) => (
   </g>
 )
 
-/** Pierna izquierda cruzada, para meditar: el muslo hacia afuera y la canilla cruza adelante. */
-const piernaCruzada = (s: string) => (
-  <g>
-    <path d="M58 100 C48 100 35 104 27.5 110.5 C25.5 115 29.5 119 35 117.5 C42.5 114.5 50.5 112.5 59 111.5 Z" fill={BASE} />
-    <g filter={s}><path d="M35 109.6 C41 107 48 105.4 54 105.2" {...BRILLO} strokeWidth="3" /></g>
-    <path d="M30 116.5 C42 121.5 58 122.5 72 118.5 L70.5 113.5 C58 117 44 116 34 112.5 Z" fill={BASE} />
-    {/* La canilla cruza sobre el otro muslo, del mismo color: esta línea sí hace falta. */}
-    <path d="M34 112.5 C44 116 58 117 70.5 113.5" {...LINEA} />
-    <g filter={s}><path d="M37 117.4 C46 119.8 56 120.2 65 118.6" {...HUECO} /></g>
-    <ellipse cx="72" cy="116.5" rx="4" ry="3.2" fill={PUNO} />
-  </g>
-)
-
-/**
- * La nube del dios, hecha de bolitas, con un degradé de blanco arriba a
- * celeste abajo para que se lea esponjosa: atrás asoman unas más oscuras, el
- * dios se sienta sobre las del medio y a los costados flotan nubecitas sueltas.
- */
-const PUFF_ATRAS: [number, number, number][] = [[18, 112, 10], [34, 106, 12], [86, 106, 12], [102, 112, 10]]
-const PUFF_ASIENTO: [number, number, number][] = [
-  [14, 124, 10], [28, 116, 13], [46, 111, 14], [64, 110, 15], [82, 113, 14], [98, 118, 12], [107, 126, 9],
-]
-/** Nubecitas sueltas a los costados. */
-const PUFF_SUELTOS: [number, number, number][] = [[7, 97, 3.6], [12, 94, 4.6], [17.5, 97, 3.6], [101, 88, 3.4], [106, 85, 4.4], [111, 88, 3.4]]
-
-function Nube({ puffs, relleno, contorno, base = false }: { puffs: [number, number, number][]; relleno: string; contorno?: string; base?: boolean }) {
-  return (
-    <g filter={contorno}>
-      {base && <rect x="8" y="118" width="104" height="18" rx="8" fill={relleno} />}
-      {puffs.map(([x, y, r]) => <circle key={`${x}-${y}`} cx={x} cy={y} r={r} fill={relleno} />)}
-    </g>
-  )
-}
-
 /** El short sigue la cadera: se abre sobre los muslos y cada pierna sube hacia la entrepierna. */
 const SHORT = 'M46 98.5 L74 98.5 C75.5 101 78.5 104 79.8 110.5 Q80 112.3 78.5 112.5 L64.5 113.6 Q62.5 113.6 61.8 111.4 L60 106.5 L58.2 111.4 Q57.5 113.6 55.5 113.6 L41.5 112.5 Q40 112.3 40.2 110.5 C41.5 104 44.5 101 46 98.5 Z'
 
@@ -489,15 +445,16 @@ function Short({ suave }: { suave: string }) {
 /**
  * Del 5 al 9: la llama de cabeza sobre un cuerpo de culturista que posa.
  * Tres tonos planos: la base (--chispa-1), la luz sobre cada músculo y la
- * sombra que los separa. El 9 medita sentado sobre una nube.
+ * sombra que los separa.
  */
-function Culturista({ n, contorno, nube, suave, recorte, children }: { n: NivelConCuerpo; contorno?: string; nube?: string; suave: string; recorte: string; children: ReactNode }) {
+function Culturista({ n, contorno, suave, recorte, children }: { n: NivelConCuerpo; contorno?: string; suave: string; recorte: string; children: ReactNode }) {
   const c = CULTURISTA[n]
   const ancho = `translate(60 0) scale(${c.ancho} 1) translate(-60 0)`
-  const delante = c.pose === 'masMuscular' || c.pose === 'meditando'
-  const brazo = brazos(suave)[c.pose]
-  const ambos = <>{brazo}<g transform={ESPEJO_X}>{brazo}</g></>
-  const pierna = c.pose === 'meditando' ? piernaCruzada(suave) : piernaDePie(suave, recorte)
+  const delante = c.pose === 'masMuscular'
+  const brazo = brazos(suave)[c.pose === 'mensPhysique' ? 'cintura' : c.pose]
+  // Men's Physique: la mano izquierda en la cintura y el brazo derecho suelto.
+  const ambos = <>{brazo}<g transform={ESPEJO_X}>{c.pose === 'mensPhysique' ? brazoSuelto(suave) : brazo}</g></>
+  const pierna = piernaDePie(suave, recorte)
 
   // Lo que se espeja del torso: hombro, pectoral y el costado. Solo el borde
   // de abajo del pectoral va en línea; el resto es luz y sombra difuminadas.
@@ -517,23 +474,14 @@ function Culturista({ n, contorno, nube, suave, recorte, children }: { n: NivelC
   )
 
   return (
-    <g className={n >= 9 ? 'gym-flota' : undefined}>
-      {/* De pie, una sombra en el piso; el dios se sienta sobre su nube. */}
-      {n < 9 ? <ellipse cx="60" cy="134" rx={26 * c.ancho} ry="4.5" fill="var(--gym-sombra)" /> : (
-        <>
-          <Nube puffs={PUFF_SUELTOS} relleno={nube!} contorno={contorno} />
-          <Nube puffs={PUFF_ATRAS} relleno="var(--gym-dios-nube-2)" contorno={contorno} />
-          <Nube puffs={PUFF_ASIENTO} relleno={nube!} contorno={contorno} base />
-          {/* Los pliegues de abajo: separan las bolitas sin cortarlas. */}
-          <path d="M16 131 q7 -4.5 14 0 M44 133 q8 -5 16 0 M70 133 q8 -5 16 0 M94 130 q6 -4 12 0" fill="none" stroke="var(--gym-dios-nube)" strokeWidth="1.5" strokeLinecap="round" />
-        </>
-      )}
+    <g>
+      <ellipse cx="60" cy="134" rx={26 * c.ancho} ry="4.5" fill="var(--gym-sombra)" />
       <g filter={contorno}>
         <g transform={ancho}>
           {pierna}
           <g transform={ESPEJO_X}>{pierna}</g>
 
-          {/* "Más muscular" y meditar llevan los brazos delante; el resto, detrás. */}
+          {/* "Más muscular" lleva los brazos delante del torso; el resto, detrás. */}
           {!delante && ambos}
 
           {/* Torso: pecho ancho, cintura angosta y el cuello que sube a la cabeza. */}
@@ -554,12 +502,9 @@ function Culturista({ n, contorno, nube, suave, recorte, children }: { n: NivelC
             </g>
           )}
 
-          {/* Short de competencia; el dios lleva un paño dorado. */}
-          {c.pose === 'meditando'
-            ? <path d="M45.5 98.5 L74.5 98.5 L77 106 Q60 110 43 106 Z" fill="var(--gym-oro)" />
-            : <Short suave={suave} />}
-          {/* Cinturón de campeón, del 6 al 8. */}
-          {n >= 6 && n <= 8 && (
+          <Short suave={suave} />
+          {/* Cinturón de campeón, del 6 en adelante. */}
+          {n >= 6 && (
             <g>
               <rect x="45" y="97" width="30" height="6" rx="2" fill="var(--gym-tinta)" />
               <ellipse cx="60" cy="100" rx="6.4" ry="5" fill="var(--gym-oro)" stroke="var(--gym-tinta)" strokeWidth="1.3" />
@@ -575,8 +520,6 @@ function Culturista({ n, contorno, nube, suave, recorte, children }: { n: NivelC
         <g transform={CABEZA}>{children}</g>
       </g>
 
-      {/* Aureola sobre la punta de la llama. */}
-      {n >= 9 && <ellipse cx="63" cy="9" rx="12" ry="3.2" fill="none" stroke="var(--gym-oro)" strokeWidth="2.6" />}
     </g>
   )
 }
@@ -601,9 +544,9 @@ export type TipoLlama = 'hecho' | 'pendiente' | 'perdido' | 'futuro' | 'previo'
 export function Llama({ tipo, orden = 1, nivel = 1, className = '' }: { tipo: TipoLlama; orden?: number; nivel?: number; className?: string }) {
   const uid = useId()
   const colores = paletaDe(Math.max(1, nivel))
-  // Las del dios son blancas: el borde dorado las separa de los días que faltan.
-  const dios = nivel >= NIVEL_MAXIMO
-  const borde = dios ? 'var(--gym-oro)' : 'var(--chispa-sombra)'
+  // Las del dios llevan sus tres lenguas.
+  const silueta = siluetaDe(nivel)
+  const borde = 'var(--chispa-sombra)'
   if (tipo !== 'hecho') {
     const estilo = {
       pendiente: { fill: 'none', stroke: borde, dash: '7 6' },
@@ -613,7 +556,7 @@ export function Llama({ tipo, orden = 1, nivel = 1, className = '' }: { tipo: Ti
     }[tipo]
     return (
       <svg viewBox="0 0 120 140" style={colores} className={`${className} ${tipo === 'pendiente' ? 'gym-late' : ''}`} aria-hidden>
-        <path d={LLAMA} transform={capa(0.78)} fill={estilo.fill} stroke={estilo.stroke} strokeWidth="9" strokeDasharray={estilo.dash} strokeLinejoin="round" />
+        <path d={silueta} transform={capa(0.78)} fill={estilo.fill} stroke={estilo.stroke} strokeWidth="9" strokeDasharray={estilo.dash} strokeLinejoin="round" />
       </svg>
     )
   }
@@ -638,12 +581,9 @@ export function Llama({ tipo, orden = 1, nivel = 1, className = '' }: { tipo: Ti
       </defs>
       <g className={k >= 3 ? 'gym-flama' : undefined}>
         <g transform={capa(0.62 + k * 0.076)}>
-          <path
-            d={LLAMA} fill={`url(#${id('llama')})`}
-            stroke={dios ? borde : undefined} strokeWidth={dios ? 7 : undefined} strokeLinejoin="round"
-          />
-          {k >= 2 && <path d={LLAMA} transform={capa(0.72)} fill={`url(#${id('medio')})`} />}
-          {k >= 4 && <path d={LLAMA} transform={capa(0.48)} fill={`url(#${id('corazon')})`} />}
+          <path d={silueta} fill={`url(#${id('llama')})`} />
+          {k >= 2 && <path d={silueta} transform={capa(0.72)} fill={`url(#${id('medio')})`} />}
+          {k >= 4 && <path d={silueta} transform={capa(0.48)} fill={`url(#${id('corazon')})`} />}
         </g>
       </g>
     </svg>
