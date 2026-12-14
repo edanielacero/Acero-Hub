@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import {
-  METRICAS, SIN_GRUPO, metricaNatural, nivelRacha, normalizar, porGrupo, progreso, racha, resumenSemana, semanaDeRacha,
+  METRICAS, SIN_GRUPO, metricaNatural, nivelRacha, normalizar, porGrupo, progreso, racha, semanaDeRacha,
   type DiaDeLaSemana, type Metrica, type Punto,
 } from '@/lib/gym/calc'
 import { DIAS, aFecha, corta, hoy } from '@/lib/gym/fechas'
@@ -27,7 +27,6 @@ export function ProgresoScreen() {
 
   const fuego = useMemo(() => racha(hoyF, sesiones, rutina, dias, feriados), [hoyF, sesiones, rutina, dias, feriados])
   const semanaDias = useMemo(() => semanaDeRacha(hoyF, sesiones, rutina, dias, feriados), [hoyF, sesiones, rutina, dias, feriados])
-  const semana = useMemo(() => resumenSemana(hoyF, sesiones), [hoyF, sesiones])
   const tocan = semanaDias.filter(d => d.estado !== 'descanso').length
   const hechos = semanaDias.filter(d => d.estado === 'hecho').length
 
@@ -76,12 +75,6 @@ export function ProgresoScreen() {
             {semanaDias.map(d => <DiaLlama key={d.fecha} d={d} hoyF={hoyF} nivel={nivelRacha(fuego.dias)} />)}
           </div>
 
-          {semana.series > 0 && (
-            <p className="mt-4 text-[14px] text-[var(--gym-tinta-2)]">
-              <b className="gym-cifra text-[var(--gym-tinta)]">{semana.series}</b> series ·{' '}
-              <b className="gym-cifra text-[var(--gym-tinta)]">{num(semana.volumen, 0)}</b> kg levantados
-            </p>
-          )}
         </Tarjeta>
 
         {/* ── Progreso ── */}
@@ -161,12 +154,12 @@ function ProgresoEjercicio() {
             fecha: p.fecha,
             valor: p[metrica],
             record: metrica === 'peso' && p.record,
-            detalle: `${p.mejor.peso === null ? 'PC' : num(p.mejor.peso)} × ${p.mejor.reps} · ${p.series} series`,
+            detalle: `${p.mejor.peso === null ? 'PC' : `${num(p.mejor.peso)} kg`} × ${p.mejor.reps} reps`,
           }))}
         />
       </div>
 
-      <div className="mx-5 mt-4 grid grid-cols-4 gap-1 rounded-xl bg-[var(--gym-gris)] p-1" role="tablist" aria-label="Métrica">
+      <div className="mx-5 mt-4 grid grid-cols-2 gap-1 rounded-xl bg-[var(--gym-gris)] p-1" role="tablist" aria-label="Métrica">
         {METRICAS.map(m => (
           <BotonMetrica key={m.id} activo={m.id === metrica} onClick={() => setElegida(m.id)}>{m.nombre}</BotonMetrica>
         ))}

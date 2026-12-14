@@ -144,6 +144,13 @@ body:has(#gym-root) {
   border-radius: 20px;
   box-shadow: 0 1px 2px rgba(11, 20, 48, 0.04);
 }
+/* La rutina en vista previa: punteada como todo lo pendiente, todavía editable. */
+.gym-previa {
+  background: var(--gym-blanco);
+  border: 2px dashed color-mix(in srgb, var(--gym-azul) 40%, transparent);
+  border-radius: 20px;
+  overflow: hidden;
+}
 /* El ejercicio en curso. Va acá y no con ring-*: el box-shadow de arriba no
    tiene capa y le gana a las utilidades de Tailwind. */
 .gym-card-activa {
@@ -291,6 +298,21 @@ body:has(#gym-root) {
 /* Hecha: los números quedan en tinta, sin caja. El único azul de la fila es la casilla. */
 .gym-fila-hecha .gym-campo { background: transparent; color: var(--gym-azul-hondo); font-weight: 700; }
 .gym-fila-hecha .gym-campo:focus { background: #fff; color: var(--gym-tinta); }
+
+/* Etiqueta chica con ícono: series y reps en la previa de la rutina. */
+.gym-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--gym-gris);
+  color: var(--gym-tinta-2);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.gym-chip-azul { background: var(--gym-azul-tinte); color: var(--gym-azul); }
 
 /* ── Tira de días (arriba en Entrenar) ── */
 .gym-dia {

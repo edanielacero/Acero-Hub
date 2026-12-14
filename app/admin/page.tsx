@@ -41,6 +41,18 @@ export default function AdminPage() {
   const [actionFeedback, setActionFeedback] = useState<{ id: string; msg: string; ok: boolean } | null>(null)
   const [deletingInvite, setDeletingInvite] = useState<string | null>(null)
 
+  const [showCreate, setShowCreate] = useState(false)
+  const [createEmail, setCreateEmail] = useState('')
+  const [createName, setCreateName] = useState('')
+  const [createPassword, setCreatePassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [createProjects, setCreateProjects] = useState<string[]>([])
+  const [createLoading, setCreateLoading] = useState(false)
+  const [createError, setCreateError] = useState('')
+  // Lo recién creado, para copiar y mandárselo a la persona.
+  const [created, setCreated] = useState<{ email: string; password: string } | null>(null)
+  const [copied, setCopied] = useState(false)
+
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editName, setEditName] = useState('')
   const [editEmail, setEditEmail] = useState('')
@@ -202,6 +214,67 @@ export default function AdminPage() {
     }
   }
 
+  function openCreate() {
+    setShowInvite(false)
+    setShowCreate(true)
+    setCreated(null)
+    setCreateError('')
+  }
+
+  /** Una contraseña al azar de 12 caracteres, sin los que se confunden (0/O, 1/l/I). */
+  function generatePassword() {
+    const chars = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    const bytes = crypto.getRandomValues(new Uint32Array(12))
+    setCreatePassword(Array.from(bytes, b => chars[b % chars.length]).join(''))
+    setShowPassword(true)
+  }
+
+  async function createUser(e: React.FormEvent) {
+    e.preventDefault()
+    setCreateError('')
+    const emailLower = createEmail.trim().toLowerCase()
+    if (users.some(u => u.email.toLowerCase() === emailLower)) {
+      setCreateError('Este correo ya tiene una cuenta registrada.')
+      return
+    }
+    if (createPassword.length < 8) {
+      setCreateError('La contraseña debe tener al menos 8 caracteres.')
+      return
+    }
+
+    setCreateLoading(true)
+    try {
+      const res = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: emailLower, name: createName, password: createPassword, projectIds: createProjects }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        setCreated({ email: emailLower, password: createPassword })
+        setCopied(false)
+        setCreateEmail(''); setCreateName(''); setCreatePassword(''); setCreateProjects([]); setShowPassword(false)
+        setShowCreate(false)
+        await loadData()
+      } else {
+        setCreateError(data.error || 'Error al crear el usuario')
+      }
+    } catch {
+      setCreateError('Error de red. Intenta de nuevo.')
+    } finally {
+      setCreateLoading(false)
+    }
+  }
+
+  async function copyCredentials() {
+    if (!created) return
+    const texto = `Acero Hub\n${window.location.origin}/login\nCorreo: ${created.email}\nContraseña: ${created.password}`
+    try {
+      await navigator.clipboard.writeText(texto)
+      setCopied(true)
+    } catch { /* sin permiso de portapapeles: los datos siguen a la vista */ }
+  }
+
   async function resendInvite(invite: PendingInvite) {
     setResending(invite.id)
     setActionFeedback(null)
@@ -271,6 +344,94 @@ export default function AdminPage() {
           <p className="text-xs text-green-400 font-[family-name:var(--font-body)]">{inviteSuccess}</p>
         )}
 
+        {/* Cuenta recién creada: los datos para mandárselos a la persona */}
+        {created && (
+          <div className="bg-[#111] border border-green-400/25 rounded-2xl p-6 flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-green-400">Usuario creado</h2>
+              <button onClick={() => setCreated(null)} className="text-xs text-[#555] hover:text-[#888] transition-colors cursor-pointer font-[family-name:var(--font-body)]">Cerrar</button>
+            </div>
+            <p className="text-xs text-[#777] font-[family-name:var(--font-body)]">
+              Ya puede entrar con estos datos. Cópialos y envíaselos: la contraseña no se vuelve a mostrar.
+            </p>
+            <div className="bg-[#0a0a0a] border border-[#1e1e1e] rounded-xl px-4 py-3 text-sm text-[#f5f5f5] font-mono flex flex-col gap-1">
+              <span><span className="text-[#555]">Correo:</span> {created.email}</span>
+              <span><span className="text-[#555]">Contraseña:</span> {created.password}</span>
+            </div>
+            <div className="flex justify-end">
+              <button onClick={copyCredentials} className="bg-[#f5f5f5] text-[#0a0a0a] font-semibold text-xs px-4 py-2 rounded-xl hover:bg-white transition-colors cursor-pointer">
+                {copied ? 'Copiado ✓' : 'Copiar datos'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Crear usuario con contraseña */}
+        {showCreate && (
+          <form onSubmit={createUser} className="bg-[#111] border border-[#1e1e1e] rounded-2xl p-6 flex flex-col gap-4">
+            <div>
+              <h2 className="text-sm font-semibold text-[#f5f5f5]">Crear usuario</h2>
+              <p className="text-xs text-[#555] mt-1 font-[family-name:var(--font-body)]">La cuenta queda lista para entrar, sin correo de invitación.</p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <input type="email" required autoComplete="off" placeholder="correo@email.com" value={createEmail} onChange={e => setCreateEmail(e.target.value)} className={inputClass} />
+              <input type="text" placeholder="Nombre (opcional)" value={createName} onChange={e => setCreateName(e.target.value)} className={inputClass} />
+            </div>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  placeholder="Contraseña (mínimo 8 caracteres)"
+                  value={createPassword}
+                  onChange={e => setCreatePassword(e.target.value)}
+                  className={`${inputClass} pr-20`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(v => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-[#555] hover:text-[#999] transition-colors cursor-pointer font-[family-name:var(--font-body)]"
+                >
+                  {showPassword ? 'Ocultar' : 'Mostrar'}
+                </button>
+              </div>
+              <button type="button" onClick={generatePassword} className="text-xs text-[#aaa] border border-[#2a2a2a] hover:border-[#555] hover:text-[#f5f5f5] px-4 rounded-xl transition-colors cursor-pointer whitespace-nowrap font-[family-name:var(--font-body)]">
+                Generar
+              </button>
+            </div>
+            <div className="flex flex-col gap-2">
+              <span className="text-xs text-[#555] uppercase tracking-wider font-[family-name:var(--font-body)]">Acceso a proyectos</span>
+              <div className="flex flex-wrap gap-2">
+                {projects.map(p => (
+                  <label key={p.id} className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={createProjects.includes(p.id)}
+                      onChange={e => setCreateProjects(prev => e.target.checked ? [...prev, p.id] : prev.filter(id => id !== p.id))}
+                      className="accent-white"
+                    />
+                    <span className="text-sm text-[#888] font-[family-name:var(--font-body)]">{p.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            {createError && (
+              <p className="text-xs text-red-400 font-[family-name:var(--font-body)]">{createError}</p>
+            )}
+            <div className="flex gap-2 justify-end">
+              <button type="button" onClick={() => { setShowCreate(false); setCreateError('') }} className="text-xs text-[#555] hover:text-[#888] px-4 py-2 transition-colors cursor-pointer font-[family-name:var(--font-body)]">Cancelar</button>
+              <button type="submit" disabled={createLoading} className="flex items-center gap-2 bg-[#f5f5f5] text-[#0a0a0a] font-semibold text-xs px-5 py-2 rounded-xl hover:bg-white transition-colors disabled:opacity-40 cursor-pointer">
+                {createLoading
+                  ? <><span className="w-3 h-3 border border-[#0a0a0a]/40 border-t-[#0a0a0a] rounded-full animate-spin" />Creando...</>
+                  : 'Crear usuario'
+                }
+              </button>
+            </div>
+          </form>
+        )}
+
         {/* Invite form */}
         {showInvite && (
           <form onSubmit={sendInvite} className="bg-[#111] border border-[#1e1e1e] rounded-2xl p-6 flex flex-col gap-4">
@@ -316,12 +477,20 @@ export default function AdminPage() {
             <span className="text-xs font-medium text-[#555] uppercase tracking-wider">
               Usuarios ({users.length})
             </span>
-            <button onClick={() => setShowInvite(true)} className="flex items-center gap-1.5 text-xs font-semibold text-[#f5f5f5] bg-[#1a1a1a] border border-[#2a2a2a] px-3.5 py-1.5 rounded-lg hover:bg-[#222] hover:border-[#333] transition-colors cursor-pointer">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-              Invitar
-            </button>
+            <div className="flex items-center gap-2">
+              <button onClick={openCreate} className="flex items-center gap-1.5 text-xs font-semibold text-[#f5f5f5] bg-[#1a1a1a] border border-[#2a2a2a] px-3.5 py-1.5 rounded-lg hover:bg-[#222] hover:border-[#333] transition-colors cursor-pointer">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                  <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+                Crear usuario
+              </button>
+              <button onClick={() => { setShowCreate(false); setShowInvite(true) }} className="flex items-center gap-1.5 text-xs font-semibold text-[#f5f5f5] bg-[#1a1a1a] border border-[#2a2a2a] px-3.5 py-1.5 rounded-lg hover:bg-[#222] hover:border-[#333] transition-colors cursor-pointer">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 4h16v16H4z" /><polyline points="4 6 12 13 20 6" />
+                </svg>
+                Invitar
+              </button>
+            </div>
           </div>
 
           <div className="divide-y divide-[#1a1a1a]">

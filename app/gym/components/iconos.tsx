@@ -153,6 +153,13 @@ export const IcoNota = (p: P) => (
   </Base>
 )
 
+/** Ojo: solo para mirar (la previa de la rutina, donde todavía no se anota nada). */
+export const IcoOjo = (p: P) => (
+  <Base {...p}>
+    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />
+  </Base>
+)
+
 export const IcoFlechaDer = (p: P) => (
   <Base {...p}><path d="M4 12h15M13 6l6 6-6 6" /></Base>
 )

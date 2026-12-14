@@ -8,7 +8,7 @@ import type { Ejercicio } from '@/lib/gym/types'
 import { useGym } from '../components/data'
 import { Bloque } from '../components/bloque'
 import {
-  IcoBandera, IcoCheck, IcoDeshacer, IcoLapiz, IcoMas, IcoSeguir, IcoSeries, MapaMuscular,
+  IcoBandera, IcoCheck, IcoFlechaDer, IcoReps, IcoDeshacer, IcoLapiz, IcoMas, IcoOjo, IcoSeguir, IcoSeries, MapaMuscular,
 } from '../components/iconos'
 import { MenuEjercicio } from '../components/menu-ejercicio'
 import { Chispita, Llama, Mascota } from '../components/racha'
@@ -283,6 +283,14 @@ function Entreno({ fecha }: { fecha: string }) {
 
   // ── Piezas ──
 
+  /** La previa en fila: número (2A, 2B en un grupo), y si va seguido del siguiente. */
+  const recorrido = bloques.flatMap((b, i) => b.map((item, k) => ({
+    item,
+    numero: b.length > 1 ? `${i + 1}${letra(k)}` : String(i + 1),
+    grupo: b.length > 1 && k === 0 ? nombreGrupo(b.length) : null,
+    conSiguiente: k < b.length - 1,
+  })))
+
   /** El aviso de "toca dónde va", fijo arriba mientras se elige. */
   const avisoUbicar = ubicar && (
     <div className="sticky top-[calc(env(safe-area-inset-top)+8px)] z-30 flex items-center gap-3 rounded-2xl bg-[var(--gym-tinta)] py-2.5 pl-4 pr-2 text-white shadow-[0_10px_28px_rgba(10,20,50,.25)]">
@@ -296,7 +304,7 @@ function Entreno({ fecha }: { fecha: string }) {
     </div>
   )
 
-  /** Un bloque como tarjeta de lista (previa y edición): sin tabla, con el lápiz si se edita. */
+  /** Un bloque como tarjeta, sin tabla, para editar la rutina del día (con el lápiz). */
   const tarjeta = (b: ItemDelDia[], i: number, editar: boolean) => (
     <div key={b[0].key} className={`gym-card px-3.5 py-1 ${ubicar && i < desde ? 'opacity-45' : ''}`}>
       {b.length > 1 && (
@@ -457,6 +465,20 @@ function Entreno({ fecha }: { fecha: string }) {
               {opciones}
             </div>
             <h1 className={`gym-titulo mt-1.5 ${tituloDia.length > 18 ? 'text-[26px]' : 'text-[32px]'}`}>{tituloDia}</h1>
+            {paso === 'previa' && (
+              // Estados, no botones: dónde estás ahora y qué viene después.
+              <p className="mt-4 flex items-center gap-3.5 pl-1 text-[21px] leading-none" aria-label="Estado: revisando. Después: entrenando">
+                <span className="flex items-center gap-2.5 font-bold text-white">
+                  <span className="h-3.5 w-3.5 rounded-full bg-white shadow-[0_0_0_5px_rgba(255,255,255,0.25)]" aria-hidden />
+                  Revisando
+                </span>
+                <IcoFlechaDer size={24} className="text-white/70" aria-hidden />
+                <span className="flex items-center gap-2.5 font-semibold text-white/60">
+                  <span className="h-3.5 w-3.5 rounded-full border-[2.5px] border-white/60" aria-hidden />
+                  Entrenando
+                </span>
+              </p>
+            )}
             {paso === 'edicion' && (
               <p className="mt-1.5 text-[14px] text-white/75">Los cambios valen solo para este día. Tu rutina base no cambia.</p>
             )}
@@ -545,21 +567,57 @@ function Entreno({ fecha }: { fecha: string }) {
             {bloques.length === 0 ? (
               <p className="gym-card px-5 py-6 text-center text-[15px] text-[var(--gym-tinta-2)]">No hay ejercicios para este día.</p>
             ) : (
-              <div className="space-y-2.5">{bloques.map((b, i) => tarjeta(b, i, false))}</div>
+              // Borde punteado y franja de vista previa: es un borrador que todavía se puede cambiar.
+              <section className="gym-previa">
+                <div className="flex items-center justify-between gap-2 bg-[var(--gym-azul-tinte)] py-2 pl-4 pr-2">
+                  <span className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-[0.08em] text-[var(--gym-azul)]">
+                    <IcoOjo size={18} /> Vista previa
+                  </span>
+                  <button className="flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-[14px] font-semibold text-[var(--gym-azul)] shadow-[0_1px_3px_rgba(11,20,48,0.12)] active:bg-[var(--gym-gris)]" onClick={() => irAPaso('edicion')}>
+                    <IcoLapiz size={16} /> Editar
+                  </button>
+                </div>
+                <div className="px-4 pb-2 pt-1">
+                {/* Un recorrido, no un formulario: los ejercicios en fila, unidos por una línea. */}
+                <ol className="mt-1">
+                  {recorrido.map((r, k) => (
+                    <li key={r.item.key} className="relative flex items-center gap-3 py-2.5">
+                      {k < recorrido.length - 1 && (
+                        <span aria-hidden className={`absolute left-[15px] top-1/2 h-full w-[2px] ${r.conSiguiente ? 'bg-[var(--gym-azul)]' : 'bg-[var(--gym-gris)]'}`} />
+                      )}
+                      <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--gym-azul-tinte)] text-[13px] font-bold text-[var(--gym-azul)]">
+                        {r.numero}
+                      </span>
+                      <span className="grid h-12 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-[var(--gym-fondo)]">
+                        <MapaMuscular nombre={nombreDe(r.item.ejercicioId)} grupo={grupoDe(r.item.ejercicioId)} alto={44} recorte />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[16px] font-semibold">{nombreDe(r.item.ejercicioId)}</span>
+                        <span className="mt-1 flex flex-wrap gap-1.5">
+                          <span className="gym-chip"><IcoSeries size={13} /> {r.item.series} {r.item.series === 1 ? 'serie' : 'series'}</span>
+                          <span className="gym-chip"><IcoReps size={13} /> {r.item.repsMax ? `${r.item.repsMin}–${r.item.repsMax}` : r.item.repsMin} reps</span>
+                          {r.grupo && <span className="gym-chip gym-chip-azul">{r.grupo}</span>}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                </div>
+              </section>
             )}
-            <div className="space-y-2.5 pt-1">
-              <button className="gym-btn gym-btn-suave w-full" onClick={() => irAPaso('edicion')}>
-                <IcoLapiz size={18} /> {esHoy ? 'Editar rutina de hoy' : 'Editar rutina de este día'}
-              </button>
-              {bloques.length > 0 && fecha <= hoyF && (
+            {bloques.length > 0 && fecha <= hoyF && (
+              <div className="pt-1">
                 <button className="gym-btn gym-btn-rojo w-full" onClick={empezar}>
-                  <IcoSeguir size={18} /> {esHoy ? 'Empezar' : 'Registrar este día'}
+                  <IcoSeguir size={18} /> {esHoy ? 'Empezar a entrenar' : 'Registrar este día'}
                 </button>
-              )}
-              {fecha > hoyF && (
-                <p className="text-center text-[13px] text-[var(--gym-tinta-3)]">Lo vas a poder empezar el {DIAS[vista.dia].largo.toLowerCase()}.</p>
-              )}
-            </div>
+                <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[13px] text-[var(--gym-tinta-3)]">
+                  <IcoLapiz size={14} /> También puedes editar mientras entrenas
+                </p>
+              </div>
+            )}
+            {fecha > hoyF && (
+              <p className="text-center text-[13px] text-[var(--gym-tinta-3)]">Lo vas a poder empezar el {DIAS[vista.dia].largo.toLowerCase()}.</p>
+            )}
           </>
         )}
 
@@ -651,19 +709,18 @@ function Entreno({ fecha }: { fecha: string }) {
               })}
               {ubicar && hueco(bloques.length)}
 
-              {!ubicar && (
+              {/* Solo mientras se entrena: el resumen es de un día ya cerrado. */}
+              {!ubicar && paso === 'curso' && (
                 <div className="flex flex-col items-center pt-3">
-                  {paso === 'curso' && bloques.length > 0 && (
-                    <>
-                      <button
-                        id="gym-terminar"
-                        className={`gym-btn w-full ${todoListo ? 'gym-btn-azul' : 'gym-btn-apagado'}`}
-                        disabled={!todoListo}
-                        onClick={terminar}
-                      >
-                        <IcoBandera size={18} /> Terminar entrenamiento
-                      </button>
-                    </>
+                  {bloques.length > 0 && (
+                    <button
+                      id="gym-terminar"
+                      className={`gym-btn w-full ${todoListo ? 'gym-btn-azul' : 'gym-btn-apagado'}`}
+                      disabled={!todoListo}
+                      onClick={terminar}
+                    >
+                      <IcoBandera size={18} /> Terminar entrenamiento
+                    </button>
                   )}
                   <button className="gym-enlace mt-2 flex items-center gap-1.5 py-2.5 text-[14px]" onClick={() => setAgregando(true)}>
                     <IcoMas size={16} /> Agregar ejercicio a este día

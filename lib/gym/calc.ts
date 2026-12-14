@@ -168,13 +168,12 @@ export function precarga(n: number, previo: UltimaVez | null, obj: Objetivo): { 
 
 // ── Progreso ─────────────────────────────────────────────────────────────────
 
-export type Metrica = 'peso' | 'reps' | 'series' | 'volumen'
+/** Lo que se grafica: el peso de la mejor serie o sus reps. */
+export type Metrica = 'peso' | 'reps'
 
 export const METRICAS: { id: Metrica; nombre: string; unidad: string }[] = [
   { id: 'peso', nombre: 'Peso', unidad: 'kg' },
   { id: 'reps', nombre: 'Reps', unidad: 'reps' },
-  { id: 'series', nombre: 'Series', unidad: 'series' },
-  { id: 'volumen', nombre: 'Volumen', unidad: 'kg' },
 ]
 
 export interface Punto {
