@@ -33,13 +33,13 @@ export function ProgresoScreen() {
   const mensaje = sinRutina
     ? 'Arma tu semana base y el primer entreno la enciende.'
     : fuego.corte?.puede
-      ? `Se apagó tu racha de ${fuego.corte.racha} días. Usa una vida en Entrenar para recuperarla.`
+      ? `Se apagó tu racha de ${plural(fuego.corte.racha, 'día', 'días')}. Usa una vida en Entrenar para recuperarla.`
       : fuego.hoy === 'hecho'
-      ? 'Hoy ya sumaste. Chispa está feliz.'
+      ? 'Hoy ya sumaste.'
       : fuego.hoy === 'pendiente'
         ? fuego.dias > 0 ? 'Hoy toca: entrena para que no se apague.' : 'Hoy toca: tu próximo entreno la enciende.'
         : fuego.dias > 0 ? 'Hoy es descanso: la racha se mantiene.'
-          : fuego.mejor > 0 ? 'Se apagó. El próximo entreno la vuelve a encender.' : 'Tu primer entreno enciende a Chispa.'
+          : fuego.mejor > 0 ? 'Se apagó. El próximo entreno la vuelve a encender.' : 'Tu primer entreno enciende tu racha.'
 
   return (
     <Pagina>
@@ -315,8 +315,9 @@ const NOMBRE_ESTADO = { hecho: 'entrenado', pendiente: 'toca hoy', perdido: 'no 
 function DiaLlama({ d, hoyF, nivel }: { d: DiaDeLaSemana; hoyF: string; nivel: number }) {
   const esHoy = d.fecha === hoyF
   return (
-    <GymLink
-      href={esHoy ? '/gym' : `/gym?d=${d.fecha}`}
+    // Solo informa: no lleva a Entrenar.
+    <div
+      role="group"
       aria-label={`${DIAS[d.dia].largo} ${corta(d.fecha)}: ${NOMBRE_ESTADO[d.estado]}`}
       className="flex flex-col items-center gap-1"
     >
@@ -327,6 +328,6 @@ function DiaLlama({ d, hoyF, nivel }: { d: DiaDeLaSemana; hoyF: string; nivel: n
           : <Llama tipo={d.estado} orden={d.orden} nivel={nivel} className="h-[44px] w-[38px]" />}
       </span>
       <span className={`text-[12px] ${esHoy ? 'font-bold text-[var(--gym-tinta)]' : 'text-[var(--gym-tinta-3)]'}`}>{aFecha(d.fecha).getDate()}</span>
-    </GymLink>
+    </div>
   )
 }

@@ -348,7 +348,7 @@ function Entreno({ fecha }: { fecha: string }) {
   const mensajeHoy = vista.descanso
     ? vista.feriado ? `Hoy es feriado: ${vista.feriado}. Descansar no corta la racha.` : 'Hoy toca descansar. Descansar no corta la racha.'
     : bloques.length === 0 ? `No hay ejercicios para el ${DIAS[vista.dia].largo.toLowerCase()}.`
-      : fuego.dias > 0 ? 'Entrena hoy para que Chispa siga creciendo.' : null
+      : null
 
   // ── Racha cortada ──
   // Se muestra en la portada de hoy. Si alcanzan las vidas, es obligatorio
@@ -430,24 +430,21 @@ function Entreno({ fecha }: { fecha: string }) {
   /** La tira de días: la semana de la fecha que se mira, con lo entrenado marcado. */
   const tira = (
     <>
-      <div className="-mr-2 -mt-1 flex items-center gap-1">
-        <p className="text-[17px] font-bold">{mesLargo(fecha)}</p>
+      <div className="-mt-1 flex min-h-10 items-center gap-1">
+        <p className="text-[22px] font-bold leading-tight">{mesLargo(fecha)}</p>
         {/* En la semana de hoy, hoy ya está en la tira: el atajo solo hace falta afuera. */}
         {!semana.some(d => d.fecha === hoyF) && (
-          <button className="ml-1.5 rounded-full bg-white/15 px-3 py-1 text-[13px] font-semibold active:bg-white/25" onClick={() => ir(hoyF)}>
+          <button className="ml-2 rounded-full bg-white/15 px-3 py-1 text-[13px] font-semibold active:bg-white/25" onClick={() => ir(hoyF)}>
             Hoy
           </button>
         )}
-        <span className="flex-1" />
-        <button aria-label="Semana anterior" className="grid h-10 w-9 place-items-center rounded-xl active:bg-white/10" onClick={() => ir(sumarDias(fecha, -7))}>
-          <Flecha dir="izq" />
-        </button>
-        <button aria-label="Semana siguiente" className="grid h-10 w-9 place-items-center rounded-xl active:bg-white/10" onClick={() => ir(sumarDias(fecha, 7))}>
-          <Flecha />
-        </button>
-        {opciones}
       </div>
-      <div className="-mx-1 mt-3 grid grid-cols-7 gap-1">
+      {/* Los triángulos van pegados a la tira: se lee que cambian de semana, no de día. */}
+      <div className="-mx-3 mt-3 flex items-stretch">
+        <button aria-label="Semana anterior" className="grid w-6 shrink-0 place-items-center rounded-lg text-white/80 active:bg-white/10" onClick={() => ir(sumarDias(fecha, -7))}>
+          <Triangulo dir="izq" />
+        </button>
+        <div className="grid flex-1 grid-cols-7 gap-1">
         {semana.map(d => {
           const sel = d.fecha === fecha
           const deHoy = d.fecha === hoyF
@@ -470,6 +467,10 @@ function Entreno({ fecha }: { fecha: string }) {
             </button>
           )
         })}
+        </div>
+        <button aria-label="Semana siguiente" className="grid w-6 shrink-0 place-items-center rounded-lg text-white/80 active:bg-white/10" onClick={() => ir(sumarDias(fecha, 7))}>
+          <Triangulo />
+        </button>
       </div>
     </>
   )
@@ -745,7 +746,7 @@ function Entreno({ fecha }: { fecha: string }) {
             <Mascota nivel={nivelRacha(fuego.dias)} className="h-[176px] w-[151px]" />
             <h2 className="gym-titulo mt-3 text-[28px]">¡Entrenamiento completo!</h2>
             <p className="mt-1.5 max-w-[300px] text-[15px] text-[var(--gym-tinta-2)]">
-              {series === 0 ? 'No anotaste series: este día no suma a la racha.' : `${mensajeRacha} Chispa sigue creciendo.`}
+              {series === 0 ? 'No anotaste series: este día no suma a la racha.' : mensajeRacha}
             </p>
             <button className="gym-btn gym-btn-azul mt-6 w-full" onClick={() => irAPaso('resumen')}>Ver resumen de hoy</button>
           </section>
@@ -873,5 +874,14 @@ function Entreno({ fecha }: { fecha: string }) {
         </button>
       </Hoja>
     </Pagina>
+  )
+}
+
+/** Triángulo lleno para pasar de semana, a los lados de la tira de días. */
+function Triangulo({ dir = 'der' }: { dir?: 'der' | 'izq' }) {
+  return (
+    <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden style={dir === 'izq' ? { transform: 'scaleX(-1)' } : undefined}>
+      <path d="M1.5 1.6 L8.6 6.2 Q9.6 7 8.6 7.8 L1.5 12.4 Q0.5 13 0.5 11.8 L0.5 2.2 Q0.5 1 1.5 1.6 Z" fill="currentColor" />
+    </svg>
   )
 }
